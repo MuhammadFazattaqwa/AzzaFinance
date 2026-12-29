@@ -168,9 +168,18 @@ export const commandSchema = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("openingMaterial"),
     materialId: id,
-    qty,
+    qty: z
+      .string()
+      .regex(/^(0|[1-9]\d*)(\.\d{1,3})?$/)
+      .refine((value) => Number(value) <= 100_000_000, "Jumlah terlalu besar."),
     value: money,
     reason: name,
+    correctSourceId: id.optional(),
+    expectedQty: z
+      .string()
+      .regex(/^(0|[1-9]\d*)(\.\d{1,3})?$/)
+      .optional(),
+    expectedValue: money.optional(),
   }),
   z.object({
     ...base,

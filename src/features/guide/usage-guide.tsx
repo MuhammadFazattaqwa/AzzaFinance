@@ -357,6 +357,15 @@ export function UsageGuide({ role }: { role: Role }) {
         >
           <h2 id="guide-questions-title">Yang sering membingungkan</h2>
           <details>
+            <summary>Apa yang diisi pada Keterangan stok awal?</summary>
+            <p>
+              Isi catatan asal stok dan dasar jumlah/nilainya. Contoh: “Sisa
+              Tahu Putih yang sudah tersedia sebelum mulai memakai aplikasi,
+              sesuai hitungan fisik dan nota pembelian.” Kolom ini menjadi
+              pengingat saat catatan diperiksa kembali.
+            </p>
+          </details>
+          <details>
             <summary>Apa bedanya jumlah produksi, omzet, dan setoran?</summary>
             <p>
               Jumlah produksi adalah barang yang dibuat. Omzet berasal dari

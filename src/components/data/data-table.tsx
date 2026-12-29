@@ -4,7 +4,15 @@ export type TableRow = {
   id: string;
   cells: React.ReactNode[];
   search?: string;
+  mobile?: React.ReactNode;
 };
+export type TableColumn =
+  | string
+  | {
+      label: string;
+      align?: "left" | "right" | "center";
+      width?: string;
+    };
 export function DataTable({
   title,
   columns,
@@ -13,15 +21,20 @@ export function DataTable({
   path,
   empty = "Belum ada catatan. Mulai dengan menambahkan data pertama.",
   searchable = true,
+  compact = false,
 }: {
   title: string;
-  columns: string[];
+  columns: TableColumn[];
   rows: TableRow[];
   query?: Record<string, string | undefined>;
   path: string;
   empty?: string;
   searchable?: boolean;
+  compact?: boolean;
 }) {
+  const columnDetails = columns.map((column) =>
+    typeof column === "string" ? { label: column } : column,
+  );
   const filtered = query.q
     ? rows.filter((r) =>
         (r.search ?? r.id)
@@ -32,6 +45,8 @@ export function DataTable({
   const pages = Math.max(1, Math.ceil(filtered.length / 20)),
     page = Math.min(pages, Math.max(1, Number(query.page) || 1)),
     slice = filtered.slice((page - 1) * 20, page * 20);
+  const mobileCards =
+    slice.length > 0 && slice.every((row) => row.mobile !== undefined);
   const pageHref = (n: number) => {
     const params = new URLSearchParams(
       Object.entries({ ...query, page: String(n) }).filter(
@@ -69,16 +84,30 @@ export function DataTable({
       {slice.length ? (
         <>
           <div
-            className="table-scroll"
+            className={`table-scroll${mobileCards ? " table-has-mobile-cards" : ""}`}
             role="region"
             aria-label={title}
             tabIndex={0}
           >
-            <table>
+            <table className={compact ? "data-table-compact" : undefined}>
+              <colgroup>
+                {columnDetails.map((column) => (
+                  <col
+                    key={column.label}
+                    style={column.width ? { width: column.width } : undefined}
+                  />
+                ))}
+              </colgroup>
               <thead>
                 <tr>
-                  {columns.map((c) => (
-                    <th key={c}>{c}</th>
+                  {columnDetails.map((column) => (
+                    <th
+                      key={column.label}
+                      scope="col"
+                      data-align={column.align}
+                    >
+                      {column.label}
+                    </th>
                   ))}
                 </tr>
               </thead>
@@ -86,13 +115,28 @@ export function DataTable({
                 {slice.map((row) => (
                   <tr key={row.id}>
                     {row.cells.map((cell, i) => (
-                      <td key={i}>{cell}</td>
+                      <td key={i} data-align={columnDetails[i]?.align}>
+                        {cell}
+                      </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {mobileCards && (
+            <div
+              className="table-mobile-list"
+              role="list"
+              aria-label={`${title} — tampilan HP`}
+            >
+              {slice.map((row) => (
+                <div className="table-mobile-row" role="listitem" key={row.id}>
+                  {row.mobile}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="table-footer">
             <span>
               {(page - 1) * 20 + 1}–{Math.min(page * 20, filtered.length)} dari{" "}

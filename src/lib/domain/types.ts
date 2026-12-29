@@ -181,6 +181,14 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  openingCorrection?: {
+    sourceId: string;
+    materialId: string;
+    previousQty: string;
+    previousValue: number;
+    qty: string;
+    value: number;
+  };
   key: string;
   fingerprint: string;
   type: string;

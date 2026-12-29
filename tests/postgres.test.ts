@@ -10,6 +10,7 @@ import {
   catalogCommand,
   assertCatalogOnly,
 } from "@/features/production/owner-catalog";
+import { openingCorrectionInput } from "@/features/materials/opening-correction";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -93,6 +94,123 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("persists opening corrections atomically with immutable originals and owner enforcement", async () => {
+    const correctionBusiness = randomUUID(),
+      correctionOwner = randomUUID(),
+      correctionOperator = randomUUID();
+    await db.query("insert into auth.users(id) values($1),($2)", [
+      correctionOwner,
+      correctionOperator,
+    ]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      correctionBusiness,
+      correctionOwner,
+      "Koreksi uji",
+    ]);
+    await db.query("insert into public.memberships values($1,$2,'operator')", [
+      correctionBusiness,
+      correctionOperator,
+    ]);
+    const correctionActor: Actor = {
+      id: correctionOwner,
+      businessId: correctionBusiness,
+      role: "owner",
+    };
+    let current = emptyState(correctionBusiness);
+    const save = async (command: Record<string, unknown>) => {
+      const result = execute(
+        current,
+        { date, key: randomUUID(), ...command },
+        correctionActor,
+      );
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        correctionBusiness,
+        correctionOwner,
+        current.revision,
+        JSON.stringify(result.state),
+      ]);
+      current = result.state;
+      return result.sourceId;
+    };
+    const material = await save({
+      type: "material",
+      name: "Tahu Putih",
+      unit: "unit",
+    });
+    const opening = await save({
+      type: "openingMaterial",
+      materialId: material,
+      qty: "10",
+      value: 10000,
+      reason: "Hitungan awal",
+    });
+    const original = structuredClone(current.movements[0]);
+    await save({
+      type: "openingMaterial",
+      ...openingCorrectionInput(current, opening),
+      qty: "12",
+      value: 18000,
+      reason: "Jumlah awal keliru",
+    });
+    const stored = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [correctionBusiness, correctionOwner],
+    );
+    expect(stored.rows[0].state.materials[0]).toMatchObject({
+      qty: "12",
+      value: 18000,
+    });
+    expect(stored.rows[0].state.movements[0]).toEqual(original);
+    expect(stored.rows[0].state.movements).toHaveLength(3);
+    expect(
+      stored.rows[0].state.operations.at(-1)?.openingCorrection,
+    ).toMatchObject({
+      sourceId: opening,
+      previousQty: "10",
+      previousValue: 10000,
+      qty: "12",
+      value: 18000,
+    });
+    expect(stored.rows[0].state.ledger).toEqual([]);
+    const next = execute(
+      current,
+      {
+        type: "openingMaterial",
+        ...openingCorrectionInput(current, opening),
+        qty: "11",
+        value: 15000,
+        reason: "Koreksi kedua",
+        date,
+        key: randomUUID(),
+      },
+      correctionActor,
+    ).state;
+    const forgedOperator = structuredClone(next);
+    forgedOperator.operations.at(-1)!.actorId = correctionOperator;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        correctionBusiness,
+        correctionOperator,
+        current.revision,
+        JSON.stringify(forgedOperator),
+      ]),
+    ).rejects.toThrow("owner_required");
+    const corrupted = structuredClone(next);
+    corrupted.movements[0].qty = "9";
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        correctionBusiness,
+        correctionOwner,
+        current.revision,
+        JSON.stringify(corrupted),
+      ]),
+    ).rejects.toThrow("immutable");
+    const unchanged = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [correctionBusiness, correctionOwner],
+    );
+    expect(unchanged.rows[0].state).toEqual(stored.rows[0].state);
+  });
   it("round-trips the confirmed catalog and template without cash or stock", async () => {
     const catalogBusiness = randomUUID(),
       catalogOwner = randomUUID();

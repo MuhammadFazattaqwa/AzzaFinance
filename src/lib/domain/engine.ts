@@ -28,6 +28,7 @@ import {
   syncRecurringDebts,
 } from "@/features/recurring/debt-link";
 import { allocateOffsets } from "./offsets";
+import { openingMaterialCorrection } from "@/features/materials/opening-correction";
 
 export { assert, DomainError } from "./errors";
 function find<T extends { id: string }>(items: T[], id: string) {
@@ -622,8 +623,46 @@ export function execute(
       break;
     case "openingMaterial": {
       const m = find(s.materials, c.materialId);
+      if (c.correctSourceId) {
+        const correction = openingMaterialCorrection(s, c.correctSourceId);
+        assert(correction.eligible, correction.reason);
+        assert(
+          correction.material?.id === m.id,
+          "Bahan koreksi tidak sesuai catatan stok awal.",
+        );
+        assert(
+          c.expectedQty !== undefined && c.expectedValue !== undefined,
+          "Muat ulang stok sebelum membuat koreksi.",
+        );
+        assert(
+          exact(m.qty).eq(c.expectedQty) && m.value === c.expectedValue,
+          "Stok sudah berubah. Muat ulang dan cek kembali koreksi Anda.",
+        );
+        assert(
+          c.date >= correction.latestDate,
+          "Tanggal koreksi tidak boleh sebelum stok awal atau koreksi terakhir.",
+        );
+        assert(
+          !exact(m.qty).eq(c.qty) || m.value !== c.value,
+          "Tidak ada perubahan jumlah atau nilai stok.",
+        );
+        assert(
+          exact(c.qty).gt(0) || c.value === 0,
+          "Jumlah stok nol harus memiliki nilai persediaan Rp0.",
+        );
+        m.qty = exact(c.qty).toFixed();
+        m.value = c.value;
+        break;
+      }
+      assert(exact(c.qty).gt(0), "Kuantitas stok awal harus lebih dari nol.");
       assert(
         m.qty === "0" &&
+          !s.movements.some(
+            (movement) =>
+              movement.itemType === "material" &&
+              movement.itemId === m.id &&
+              movement.from === "opening",
+          ) &&
           !s.purchases.some((p) =>
             p.lines.some((l) => l.materialId === m.id),
           ) &&
@@ -1320,6 +1359,18 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...(c.type === "openingMaterial" && c.correctSourceId
+      ? {
+          openingCorrection: {
+            sourceId: c.correctSourceId,
+            materialId: c.materialId,
+            previousQty: find(previous.materials, c.materialId).qty,
+            previousValue: find(previous.materials, c.materialId).value,
+            qty: find(s.materials, c.materialId).qty,
+            value: c.value,
+          },
+        }
+      : {}),
   });
   s.audit.push({
     id: uid(),
@@ -1360,8 +1411,38 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
         cost,
       });
   };
-  if (c.type === "openingMaterial")
-    move("material", c.materialId, "", "opening", "warehouse", c.qty, c.value);
+  if (c.type === "openingMaterial") {
+    if (c.correctSourceId) {
+      const old = find(before.materials, c.materialId);
+      move(
+        "material",
+        c.materialId,
+        "",
+        "warehouse",
+        "opening_correction",
+        old.qty,
+        old.value,
+      );
+      move(
+        "material",
+        c.materialId,
+        "",
+        "opening_correction",
+        "warehouse",
+        c.qty,
+        c.value,
+      );
+    } else
+      move(
+        "material",
+        c.materialId,
+        "",
+        "opening",
+        "warehouse",
+        c.qty,
+        c.value,
+      );
+  }
   if (c.type === "purchase")
     for (const l of c.lines)
       move(

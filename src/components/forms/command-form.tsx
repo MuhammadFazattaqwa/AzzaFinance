@@ -19,6 +19,7 @@ import { remainingQty, exact, round } from "@/lib/domain/finance";
 import { completeReport } from "@/features/settlements/complete-report";
 import { PaymentButton } from "@/features/recurring/payment-dialog";
 import { RuleButton } from "@/features/recurring/rule-dialog";
+import { openingMaterialCorrection } from "@/features/materials/opening-correction";
 type Option = { value: string; label: string };
 type Field = {
   key: string;
@@ -248,7 +249,26 @@ export function formConfig(
         sel("materialId", "Bahan", options(s.materials)),
         t("qty", "Jumlah dalam satuan stok"),
         m("value", "Nilai stok pembukaan (Rp)"),
-        t("reason", "Dasar saldo awal"),
+        {
+          ...t("reason", "Keterangan stok awal"),
+          hint: "Contoh: Sisa bahan yang sudah tersedia sebelum mulai memakai aplikasi.",
+        },
+      ],
+    },
+    correctOpeningMaterial: {
+      title: "Koreksi stok awal bahan",
+      hint: "Catatan stok awal tetap tersimpan. Sistem mencatat pembalikan dan penggantinya pada tanggal koreksi, tanpa mengubah kas atau biaya produksi yang sudah diposting.",
+      fields: [
+        date,
+        t(
+          "qty",
+          `Jumlah stok yang benar (${s.materials.find((m) => m.id === initial.materialId)?.unit ?? "satuan stok"})`,
+        ),
+        m("value", "Total nilai stok yang benar (Rp)"),
+        {
+          ...t("reason", "Alasan koreksi"),
+          hint: "Contoh: Salah memasukkan jumlah pada catatan stok awal.",
+        },
       ],
     },
     openingStock: {
@@ -266,7 +286,10 @@ export function formConfig(
           default: today(),
         },
         check("estimated", "Nilai biaya masih estimasi"),
-        t("reason", "Dasar saldo awal"),
+        {
+          ...t("reason", "Keterangan stok awal"),
+          hint: "Contoh: Produk jadi yang sudah tersedia sebelum mulai memakai aplikasi.",
+        },
       ],
     },
     openingReceivable: {
@@ -967,6 +990,7 @@ export function CommandEditor({
       ...values,
       key: key.current,
     };
+    if (kind === "correctOpeningMaterial") c.type = "openingMaterial";
     for (const f of config.fields)
       if (f.optional && (c[f.key] === "" || c[f.key] === undefined)) {
         if (
@@ -1066,7 +1090,9 @@ export function CommandEditor({
         return;
       }
       setSuccess(
-        `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+        kind === "correctOpeningMaterial"
+          ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
+          : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
       );
     } catch {
       setError(
@@ -1157,6 +1183,25 @@ export function CommandEditor({
                 <span>{error}</span>
               </div>
             )}
+            {kind === "correctOpeningMaterial" &&
+              (() => {
+                const current = openingMaterialCorrection(
+                  s,
+                  String(initial.correctSourceId ?? ""),
+                );
+                return (
+                  <div className="alert alert-info">
+                    <span>
+                      <strong>{current.material?.name}</strong>
+                      <br />
+                      Stok saat ini {number(current.material?.qty ?? "0")}{" "}
+                      {current.material?.unit} · nilai{" "}
+                      {rupiah(current.material?.value ?? 0)}. Isi jumlah dan
+                      nilai total penggantinya.
+                    </span>
+                  </div>
+                );
+              })()}
             <div className="form-grid">
               {config.fields.map((f) =>
                 field(f, values[f.key], (v) => set(f.key, v)),

@@ -979,6 +979,124 @@ td:has(> .money),
 th:has(.money) {
   text-align: right;
 }
+.table-scroll [data-align="right"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.table-scroll [data-align="left"] {
+  text-align: left;
+}
+.table-scroll [data-align="center"] {
+  text-align: center;
+}
+.data-table-compact {
+  table-layout: fixed;
+  min-width: 820px;
+}
+.data-table-compact th {
+  padding: 10px 14px;
+  font-size: 11px;
+  white-space: normal;
+  line-height: 1.5;
+}
+.data-table-compact td {
+  height: 48px;
+  padding: 8px 14px;
+  font-size: 12px;
+  vertical-align: middle;
+}
+.data-table-compact .inventory-material-name {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.data-table-compact .button {
+  min-height: 32px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.inventory-stock {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.inventory-stock small {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.inventory-zero {
+  color: var(--muted-foreground);
+}
+.table-mobile-list {
+  display: none;
+}
+.inventory-mobile-card {
+  padding: 16px;
+}
+.table-mobile-row + .table-mobile-row {
+  border-top: 1px solid var(--border);
+}
+.inventory-mobile-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.inventory-mobile-heading > div {
+  min-width: 0;
+}
+.inventory-mobile-heading h3 {
+  overflow-wrap: anywhere;
+}
+.inventory-mobile-heading p {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.inventory-mobile-heading .button {
+  min-height: 36px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+.inventory-mobile-card dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.inventory-mobile-card dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.inventory-mobile-card dt {
+  color: var(--muted-foreground);
+}
+.inventory-mobile-card dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.inventory-mobile-card dl > div:last-child dd {
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .table-scroll.table-has-mobile-cards {
+    display: none;
+  }
+  .table-mobile-list {
+    display: block;
+  }
+}
 .cell-sub {
   display: block;
   font-size: 9px;

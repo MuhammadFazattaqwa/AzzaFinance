@@ -22,14 +22,16 @@ import {
   remainingQty,
   deliveryStatus,
   priority,
-  round,
-  exact,
   debtBalance,
 } from "@/lib/domain/finance";
 import { collections } from "@/lib/domain/types";
 import { rupiah, number, dateLabel, today, addDays } from "@/lib/formatting";
 import { PageHeader } from "@/components/data/page-header";
-import { DataTable, type TableRow } from "@/components/data/data-table";
+import {
+  DataTable,
+  type TableRow,
+  type TableColumn,
+} from "@/components/data/data-table";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { CommandButton } from "@/components/forms/command-form";
 import { DateFilter } from "./reporting/dashboard";
@@ -41,6 +43,11 @@ import {
 import { DailyBook } from "./reporting/daily-book";
 import { bookFilterSchema } from "./reporting/daily-book-service";
 import { EstimateEditor } from "./production/estimate-editor";
+import { MaterialInventory } from "./materials/material-inventory";
+import {
+  openingMaterialCorrection,
+  openingCorrectionInput,
+} from "./materials/opening-correction";
 import { RecurringPage } from "./recurring/recurring-page";
 import { recurringBudget } from "./recurring/schedule";
 import { z } from "zod";
@@ -250,7 +257,7 @@ export function Workspace({
   );
   const table = (
     title: string,
-    columns: string[],
+    columns: TableColumn[],
     rows: TableRow[],
     searchable = true,
   ) => (
@@ -315,37 +322,7 @@ export function Workspace({
             {btn("material", "Tambah bahan")}
             {role === "owner" && btn("openingMaterial", "Stok pembukaan bahan")}
           </div>
-          {table(
-            "Persediaan bahan",
-            [
-              "Bahan",
-              "Stok tersedia",
-              "Satuan",
-              "Harga acuan",
-              "Biaya rata-rata",
-              "Nilai persediaan",
-              "Tindakan",
-            ],
-            s.materials.map((m) =>
-              row(
-                m.id,
-                [
-                  <strong key="n">{m.name}</strong>,
-                  number(m.qty),
-                  m.unit,
-                  m.referencePrice === undefined
-                    ? "—"
-                    : money(m.referencePrice),
-                  Number(m.qty) > 0
-                    ? money(round(exact(m.value).div(m.qty)))
-                    : "—",
-                  money(m.value),
-                  btn("material", "Ubah", m, "ghost"),
-                ],
-                m.name,
-              ),
-            ),
-          )}
+          <MaterialInventory state={s} query={query} />
           {table(
             "Riwayat pembelian",
             [
@@ -1176,8 +1153,8 @@ export function Workspace({
               "Tanggal",
               "Item / lot",
               "Dari → tujuan",
-              "Kuantitas",
-              "Nilai pergerakan",
+              { label: "Kuantitas", align: "right" },
+              { label: "Nilai pergerakan", align: "right" },
               "Sumber",
             ],
             [...s.movements]
@@ -1192,13 +1169,52 @@ export function Workspace({
                   m.id,
                   [
                     dateLabel(m.date),
-                    m.itemType === "material"
-                      ? s.materials.find((i) => i.id === m.itemId)?.name
-                      : `${ref(s, m.itemId)} · ${m.lotId.slice(0, 8)}`,
+                    m.itemType === "material" ? (
+                      <span>
+                        {s.materials.find((i) => i.id === m.itemId)?.name}
+                        {m.from === "opening" &&
+                          s.operations.some(
+                            (operation) =>
+                              operation.openingCorrection?.sourceId ===
+                              m.source,
+                          ) && (
+                            <small className="cell-sub">
+                              Catatan awal · sudah dikoreksi
+                            </small>
+                          )}
+                      </span>
+                    ) : (
+                      `${ref(s, m.itemId)} · ${m.lotId.slice(0, 8)}`
+                    ),
                     `${locationLabel(s, m.from)} → ${locationLabel(s, m.to)}`,
                     `${number(m.qty)} ${m.itemType === "material" ? s.materials.find((i) => i.id === m.itemId)?.unit : s.products.find((i) => i.id === m.itemId)?.unit}`,
                     money(m.cost),
-                    source(m.source),
+                    <div className="row-actions" key="actions">
+                      {source(m.source, "Rincian")}
+                      {role === "owner" &&
+                        m.itemType === "material" &&
+                        m.from === "opening" &&
+                        (() => {
+                          const initial = openingCorrectionInput(s, m.source);
+                          return initial ? (
+                            btn(
+                              "correctOpeningMaterial",
+                              "Koreksi",
+                              initial,
+                              "ghost",
+                            )
+                          ) : (
+                            <span
+                              className="subtle"
+                              title={
+                                openingMaterialCorrection(s, m.source).reason
+                              }
+                            >
+                              Terkunci
+                            </span>
+                          );
+                        })()}
+                    </div>,
                   ],
                   `${m.itemId} ${m.from} ${m.to}`,
                 ),
@@ -1278,6 +1294,7 @@ function locationLabel(s: State, location: string) {
           warehouse: "Gudang",
           production: "Produksi",
           opening: "Pembukaan",
+          opening_correction: "Koreksi stok awal",
           supplier: "Pemasok",
           sold: "Terjual",
           loss: "Rusak / hilang",
@@ -1749,7 +1766,11 @@ function RecordDetail({
         ? "Rincian produksi"
         : run
           ? "Hasil prioritas tersimpan"
-          : `Rincian ${op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+          : `Rincian ${op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+  const openingCorrection =
+    role === "owner" && op?.type === "openingMaterial" && !op.openingCorrection
+      ? openingMaterialCorrection(s, id)
+      : undefined;
   const sales = s.sales.filter((x) =>
     outlet
       ? x.outletId === outlet.id
@@ -1788,7 +1809,9 @@ function RecordDetail({
                 ? "/distribution"
                 : batch
                   ? "/production"
-                  : "/finance/transactions"
+                  : op?.type === "openingMaterial"
+                    ? "/materials"
+                    : "/finance/transactions"
         }
         className="back-link"
       >
@@ -1816,8 +1839,59 @@ function RecordDetail({
                   deliveryId: delivery.id,
                   salesDate: delivery.date,
                 })
-              : null}
+              : openingCorrection?.eligible
+                ? btn(
+                    "correctOpeningMaterial",
+                    "Koreksi stok awal",
+                    openingCorrectionInput(s, id)!,
+                  )
+                : null}
       </PageHeader>
+      {op?.type === "openingMaterial" && (
+        <section className="panel detail-panel">
+          <h2>
+            {op.openingCorrection
+              ? "Koreksi stok awal bahan"
+              : "Catatan stok awal bahan"}
+          </h2>
+          {openingCorrection?.material && (
+            <p>
+              <strong>
+                Stok gudang saat ini: {number(openingCorrection.material.qty)}{" "}
+                {openingCorrection.material.unit} ·{" "}
+                {rupiah(openingCorrection.material.value)}
+              </strong>
+            </p>
+          )}
+          {s.movements
+            .filter((m) => m.source === id)
+            .map((m) => (
+              <p key={m.id}>
+                {s.materials.find((material) => material.id === m.itemId)?.name}{" "}
+                · {number(m.qty)}{" "}
+                {s.materials.find((material) => material.id === m.itemId)?.unit}{" "}
+                · {rupiah(m.cost)} · {locationLabel(s, m.from)} →{" "}
+                {locationLabel(s, m.to)}
+              </p>
+            ))}
+          <p>{s.audit.find((entry) => entry.source === id)?.reason}</p>
+          {op.openingCorrection && (
+            <Link
+              className="text-link"
+              href={`/records/${op.openingCorrection.sourceId}`}
+            >
+              Lihat catatan stok awal asli →
+            </Link>
+          )}
+          {openingCorrection && !openingCorrection.eligible && (
+            <p className="inline-note">{openingCorrection.reason}</p>
+          )}
+          <p className="subtle">
+            Riwayat asli tetap tersimpan. Koreksi dicatat terpisah dan tidak
+            menambah atau mengurangi uang kas.
+          </p>
+        </section>
+      )}
       {outlet && (
         <>
           <div className="summary-grid">
@@ -2096,6 +2170,7 @@ function RecordDetail({
         !batch &&
         !delivery &&
         !run &&
+        op?.type !== "openingMaterial" &&
         sales.length === 0 &&
         cash.length === 0 && (
           <section className="panel detail-panel">
