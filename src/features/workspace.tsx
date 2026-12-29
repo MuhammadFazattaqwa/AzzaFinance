@@ -388,6 +388,7 @@ export function Workspace({
       content = (
         <>
           <div className="section-actions">
+            {role === "owner" && btn("openingStock", "Stok awal produk")}
             <Link
               href="/production/calculator"
               className="button button-secondary"

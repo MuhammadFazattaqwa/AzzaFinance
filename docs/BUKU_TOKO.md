@@ -22,6 +22,16 @@ Bahan/pos biaya mengikuti tabel: Tahu Putih, Tahu Pong, Plastik + saus, Minyak, 
 
 Lapak sesuai urutan konfirmasi: SUWARNO, PAK AS AD, PAK SALIM, MAMAT, PAK FAIZIN, MBAK TRI, MAS ARIP, MBAK NUR, DIVA, LUTFI, PAK TRIS, WAFA, MBAK SAROH, MAMA TITIK, MBAK IDA, MAS TOLE, PAK AMIK, ABA DEDEN, PAK LUGIK, MBAK SANAH, SHELY. MAMA TITIK memakai identitas catatan yang sudah ada agar hubungan potongan setoran tetap utuh.
 
+## Produk belum muncul saat membuat pengiriman
+
+Pilihan **Produk & lot** mengambil stok produk jadi yang masih tersedia dan belum melewati batas layak jual pada tanggal pengiriman. Katalog produk dan template perhitungan saja belum membuat stok.
+
+- Untuk produksi baru, catat pembelian/persediaan bahan yang benar, lalu **Produksi → Tambah produksi**. Hasil produksi tersimpan sebagai lot dan dapat dipilih untuk pengiriman.
+- Untuk barang jadi yang memang sudah tersedia saat mulai memakai aplikasi, pemilik dapat membuka **Produksi → Stok awal produk**. Masukkan jumlah aktual, nilai biaya stok (bukan harga jual), batas layak jual, dan dasar pencatatan. Jangan mencatat barang yang sama melalui stok awal dan produksi sekaligus.
+- Setelah tersimpan, buka kembali **Distribusi → Buat pengiriman**, lalu pilih produk/lot dan jumlah kirim. Pengiriman hanya memindahkan stok; omzet dan setoran dicatat pada alur rekonsiliasi berikutnya.
+
+Jika tidak ada stok yang memenuhi syarat, formulir menampilkan alasan dan tautan menuju Produksi. Konfirmasi pengiriman dinonaktifkan sampai stok tersedia; stok dan biaya tidak diisi otomatis dari template.
+
 ## Kalkulator produksi
 
 Menu Produksi → **Kalkulator & contoh produksi**, atau `/production/calculator`.

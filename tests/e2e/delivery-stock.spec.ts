@@ -1,0 +1,172 @@
+import { test, expect, type Page } from "@playwright/test";
+import { buildSync } from "esbuild";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { execute } from "../../src/lib/domain/engine";
+import { emptyState, type Actor } from "../../src/lib/domain/types";
+import { today, addDays } from "../../src/lib/formatting";
+
+let editorScript: string;
+test.beforeAll(() => {
+  editorScript = buildSync({
+    stdin: {
+      contents: `import React from 'react';import {createRoot} from 'react-dom/client';import * as Dialog from '@radix-ui/react-dialog';import {CommandEditor} from './src/components/forms/command-form';createRoot(document.getElementById('root')).render(<Dialog.Root open><Dialog.Portal><Dialog.Overlay className="dialog-overlay"/><Dialog.Content className="dialog-content" aria-describedby="command-description"><CommandEditor kind="delivery" state={window.deliveryFixture} initial={{}} onClose={()=>{}}/></Dialog.Content></Dialog.Portal></Dialog.Root>);`,
+      resolveDir: process.cwd(),
+      loader: "tsx",
+    },
+    bundle: true,
+    write: false,
+    format: "iife",
+    platform: "browser",
+    jsx: "automatic",
+    define: { "process.env": "{}", "process.env.NODE_ENV": '"development"' },
+  }).outputFiles[0].text;
+});
+async function mount(page: Page, mode: "empty" | "stock" | "expired") {
+  const actor: Actor = {
+    id: randomUUID(),
+    businessId: randomUUID(),
+    role: "owner",
+  };
+  let state = emptyState(actor.businessId);
+  const post = (command: Record<string, unknown>) => {
+    const result = execute(
+      state,
+      { date: today(), key: randomUUID(), ...command },
+      actor,
+    );
+    state = result.state;
+    return result.sourceId;
+  };
+  const product = post({
+    type: "product",
+    name: "Tahu Bakso",
+    unit: "unit",
+    price: 2200,
+  });
+  post({
+    type: "outlet",
+    name: "PAK AS AD",
+    contact: "",
+    schedule: "",
+    prices: { [product]: 2100 },
+  });
+  if (mode !== "empty")
+    post({
+      type: "openingStock",
+      date: addDays(today(), -2),
+      productId: product,
+      qty: 10,
+      value: 10000,
+      expiresOn: mode === "expired" ? addDays(today(), -1) : today(),
+      estimated: false,
+      reason: "Persediaan uji terisolasi",
+    });
+  const css = readFileSync("src/styles/globals.css", "utf8").replace(
+    /^@import[^;]*;\s*/gm,
+    "",
+  );
+  await page.route("**/delivery-stock-preview", (r) =>
+    r.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><div id="root"></div></body></html>`,
+    }),
+  );
+  await page.route("**/api/commands", async (route) => {
+    try {
+      const result = execute(state, route.request().postDataJSON(), actor);
+      state = result.state;
+      await route.fulfill({
+        json: { sourceId: result.sourceId, revision: state.revision },
+      });
+    } catch (error) {
+      await route.fulfill({
+        status: 422,
+        json: { error: error instanceof Error ? error.message : "Gagal" },
+      });
+    }
+  });
+  await page.goto("/delivery-stock-preview");
+  await page.evaluate(
+    (s) => Object.assign(window, { deliveryFixture: s }),
+    state,
+  );
+  await page.addScriptTag({ content: editorScript });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  return {
+    get state() {
+      return state;
+    },
+  };
+}
+test("empty product stock explains setup instead of showing an empty product selector", async ({
+  page,
+}) => {
+  const fixture = await mount(page, "empty");
+  await expect(
+    page.getByRole("heading", { name: "Belum ada stok produk siap kirim" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Buka produksi" }),
+  ).toHaveAttribute("href", "/production");
+  await expect(page.getByLabel("Produk & lot", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cek ulang" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Simpan draf" })).toHaveCount(
+    0,
+  );
+  for (const width of [1280, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(
+      page.getByRole("link", { name: "Buka produksi" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  expect(fixture.state.lots).toEqual([]);
+  expect(fixture.state.ledger).toEqual([]);
+  await page.screenshot({
+    path: test.info().outputPath("delivery-empty-mobile.png"),
+    fullPage: true,
+  });
+});
+test("recorded stock can be selected and shipped with the outlet price", async ({
+  page,
+}) => {
+  const fixture = await mount(page, "stock");
+  await page
+    .getByLabel("Produk & lot", { exact: true })
+    .selectOption(fixture.state.lots[0].id);
+  await expect(page.getByLabel("Harga setoran per unit (Rp)")).toHaveValue(
+    "2100",
+  );
+  await page.getByLabel("Jumlah unit jual", { exact: true }).fill("3");
+  await page.getByRole("button", { name: "Cek ulang" }).click();
+  await page.getByRole("button", { name: "Simpan", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Pencatatan berhasil" }),
+  ).toBeVisible();
+  expect(fixture.state.deliveries).toHaveLength(1);
+  expect(fixture.state.deliveries[0].lines[0]).toMatchObject({
+    qty: 3,
+    price: 2100,
+  });
+  expect(fixture.state.lots[0].ready).toBe(7);
+  expect(fixture.state.ledger).toEqual([]);
+  expect(fixture.state.sales).toEqual([]);
+});
+test("stock past its selling date gives a clear explanation and cannot be shipped", async ({
+  page,
+}) => {
+  const fixture = await mount(page, "expired");
+  await expect(
+    page.getByRole("heading", {
+      name: "Tidak ada stok layak jual pada tanggal ini",
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cek ulang" })).toBeDisabled();
+  expect(fixture.state.lots[0].ready).toBe(10);
+  expect(fixture.state.deliveries).toEqual([]);
+});

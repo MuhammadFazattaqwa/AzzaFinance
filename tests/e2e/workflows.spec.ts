@@ -35,6 +35,8 @@ test("anonymous users cannot enter financial routes", async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/finance/debts");
   await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/guide");
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("the removed authentication bypass cannot create a session", async ({

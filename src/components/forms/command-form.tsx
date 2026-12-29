@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -617,7 +618,7 @@ export function CommandButton({
     </Dialog.Root>
   );
 }
-function CommandEditor({
+export function CommandEditor({
   kind,
   state: s,
   initial,
@@ -743,11 +744,13 @@ function CommandEditor({
     setReview(false);
   }
   const lotOptions = s.lots
-    .filter((l) => l.ready > 0)
+    .filter((l) => l.ready > 0 && l.expiresOn >= String(values.date || today()))
     .map((l) => ({
       value: l.id,
       label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${l.ready} ${s.products.find((p) => p.id === l.productId)?.unit} siap · biaya ${rupiah(round(exact(l.totalCost).div(l.qty)))}/unit`,
     }));
+  const needsStock = kind === "delivery" || kind === "directSale";
+  const stockUnavailable = needsStock && lotOptions.length === 0;
   function field(f: Field, value: unknown, onChange: (v: unknown) => void) {
     const inputId = `form-${f.key}`;
     if (f.type === "checkbox")
@@ -1043,6 +1046,7 @@ function CommandEditor({
     ) ?? 0;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (stockUnavailable) return;
     if (!review) {
       setReview(true);
       return;
@@ -1300,8 +1304,35 @@ function CommandEditor({
                 </div>
               </>
             )}
-            {(kind === "delivery" || kind === "directSale") &&
-              lineEditor("Produk & lot", lines, setLines, stockFields)}
+            {needsStock &&
+              (stockUnavailable ? (
+                <section
+                  className="stock-setup-notice"
+                  aria-labelledby="stock-setup-title"
+                >
+                  <h3 id="stock-setup-title">
+                    {s.lots.some((l) => l.ready > 0)
+                      ? "Tidak ada stok layak jual pada tanggal ini"
+                      : "Belum ada stok produk siap kirim"}
+                  </h3>
+                  <p>
+                    Katalog produk dan template perhitungan belum menambah stok.
+                    Catat hasil produksi terlebih dahulu agar produk dapat
+                    dipilih.
+                  </p>
+                  <Link href="/production" className="button button-primary">
+                    Buka produksi <ArrowRight size={16} />
+                  </Link>
+                  <p className="subtle">
+                    Jika barang sudah tersedia sebelum mulai memakai aplikasi,
+                    pemilik dapat mencatatnya melalui Stok awal produk di menu
+                    Produksi. Isi jumlah, nilai biaya, dan batas layak jual yang
+                    sebenarnya.
+                  </p>
+                </section>
+              ) : (
+                lineEditor("Produk & lot", lines, setLines, stockFields)
+              ))}
             {kind === "reconcile" && delivery && (
               <section className="reconciliation-items">
                 <div className="section-title">
@@ -1501,7 +1532,7 @@ function CommandEditor({
             >
               {review ? "Ubah" : "Batal"}
             </Button>
-            {canDraft && !review && (
+            {canDraft && !review && !stockUnavailable && (
               <Button
                 variant="secondary"
                 type="button"
@@ -1511,7 +1542,7 @@ function CommandEditor({
                 Simpan draf
               </Button>
             )}
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || stockUnavailable}>
               {busy ? (
                 <>
                   <LoaderCircle className="spin" size={16} />

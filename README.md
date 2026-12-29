@@ -31,6 +31,8 @@ Menu Rencana Dana telah dihapus. Migrasi ketujuh mengarsipkan rencana lama dan m
 
 ## Alur kerja
 
+Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo/stok awal, pembelian bahan, biaya per produk, produksi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
+
 - Bahan → pembelian → produksi dan biaya batch → stok jadi → distribusi.
 - Buku toko/setoran → jumlah terjual, retur layak, kerusakan dan sisa → kas diterima dan piutang.
 - Tanggungan → **Bayar → nominal/tanggal/sumber dana → Cek ulang → Simpan**. Pembayaran dan catatan utang terkait memakai satu transaksi kas.

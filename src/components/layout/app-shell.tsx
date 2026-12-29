@@ -105,14 +105,25 @@ export function AppShell({
           <span className="brandmark">A</span>
           <strong>Azza Finance</strong>
         </Link>
-        <button
-          className="icon-button"
-          aria-label="Buka navigasi"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          <Menu size={21} />
-        </button>
+        <div className="mobile-header-actions">
+          <Link
+            href="/guide"
+            className="icon-button"
+            aria-label="Panduan penggunaan"
+            title="Panduan penggunaan"
+            onClick={() => setOpen(false)}
+          >
+            <CircleHelp size={21} />
+          </Link>
+          <button
+            className="icon-button"
+            aria-label="Buka navigasi"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            <Menu size={21} />
+          </button>
+        </div>
       </header>
       {open && (
         <button
@@ -191,11 +202,13 @@ export function AppShell({
         <div className="sidebar-bottom">
           <Link
             className="help-link"
-            href="/settings"
+            href="/guide"
+            title="Panduan penggunaan"
+            aria-current={path === "/guide" ? "page" : undefined}
             onClick={() => setOpen(false)}
           >
             <CircleHelp size={17} />
-            <span>Panduan & pengaturan</span>
+            <span>Panduan penggunaan</span>
             <ChevronRight size={14} />
           </Link>
           <div className="profile">
