@@ -44,6 +44,7 @@ import { DailyBook } from "./reporting/daily-book";
 import { bookFilterSchema } from "./reporting/daily-book-service";
 import { EstimateEditor } from "./production/estimate-editor";
 import { MaterialInventory } from "./materials/material-inventory";
+import { SavedTemplatePurchase } from "./materials/template-purchase-button";
 import {
   openingMaterialCorrection,
   openingCorrectionInput,
@@ -184,6 +185,7 @@ export function Workspace({
           description="Hitung potensi omzet, pembelian, biaya bahan terpakai, dan surplus simulasi."
         />
         <EstimateEditor
+          purchaseState={s}
           saved={s.drafts.filter(
             (d) => d.kind === "productionEstimate" && d.status === "draft",
           )}
@@ -320,6 +322,7 @@ export function Workspace({
         <>
           <div className="section-actions">
             {btn("material", "Tambah bahan")}
+            <SavedTemplatePurchase state={s} />
             {role === "owner" && btn("openingMaterial", "Stok pembukaan bahan")}
           </div>
           <MaterialInventory state={s} query={query} />

@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
-import { remainingQty, exact, round } from "@/lib/domain/finance";
+import { remainingQty, exact, round, sum } from "@/lib/domain/finance";
 import { completeReport } from "@/features/settlements/complete-report";
 import { PaymentButton } from "@/features/recurring/payment-dialog";
 import { RuleButton } from "@/features/recurring/rule-dialog";
@@ -875,7 +875,10 @@ export function CommandEditor({
         </div>
         {items.map((line, i) => (
           <fieldset key={i} className="line-item">
-            <legend>Item {i + 1}</legend>
+            <legend>
+              Item {i + 1}
+              {line.templateName ? ` · ${line.templateName}` : ""}
+            </legend>
             <div className="form-grid">
               {fields.map((f) =>
                 field(
@@ -1183,6 +1186,27 @@ export function CommandEditor({
                 <span>{error}</span>
               </div>
             )}
+            {kind === "purchase" &&
+              typeof initial.templateTitle === "string" && (
+                <div className="alert alert-info">
+                  <div>
+                    <strong>Dari template: {initial.templateTitle}</strong>
+                    <p>
+                      Periksa jumlah yang dibeli hari ini, satuan stok, dan
+                      total biaya aktual. Hapus bahan yang tidak dibeli. Pilih
+                      pemasok dan sumber dana sebelum menyimpan.
+                    </p>
+                    {Array.isArray(initial.templateWarnings) &&
+                      initial.templateWarnings.length > 0 && (
+                        <ul>
+                          {initial.templateWarnings.map((warning, index) => (
+                            <li key={index}>{String(warning)}</li>
+                          ))}
+                        </ul>
+                      )}
+                  </div>
+                </div>
+              )}
             {kind === "correctOpeningMaterial" &&
               (() => {
                 const current = openingMaterialCorrection(
@@ -1539,6 +1563,16 @@ export function CommandEditor({
               <div className="review-panel">
                 <h3>Cek data</h3>
                 <dl>
+                  {kind === "purchase" && (
+                    <div>
+                      <dt>Total pembelian</dt>
+                      <dd>
+                        {rupiah(
+                          sum(lines.map((line) => Number(line.amount) || 0)),
+                        )}
+                      </dd>
+                    </div>
+                  )}
                   {config.fields
                     .filter(
                       (f) =>

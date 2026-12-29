@@ -1370,6 +1370,17 @@ th:has(.money) {
   gap: 8px;
   flex-wrap: wrap;
 }
+.template-purchase-control {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+.template-purchase-control select {
+  width: min(240px, 100%);
+  min-width: 0;
+}
 .row-actions .button {
   font-size: 12px;
   min-height: 34px;

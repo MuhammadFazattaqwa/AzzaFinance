@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useState, useRef } from "react";
 import { Plus, Trash2, Save, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { State } from "@/lib/domain/types";
+import { TemplatePurchaseButton } from "@/features/materials/template-purchase-button";
 import { rupiah, today, dateLabel } from "@/lib/formatting";
 import {
   calculateEstimate,
@@ -12,7 +14,13 @@ import {
   type ProductionEstimate,
 } from "./estimate";
 type Saved = { id: string; date: string; payload: Record<string, unknown> };
-export function EstimateEditor({ saved }: { saved: Saved[] }) {
+export function EstimateEditor({
+  saved,
+  purchaseState,
+}: {
+  saved: Saved[];
+  purchaseState?: State;
+}) {
   const [initial] = useState(() => initialSavedEstimate(saved));
   const [data, setData] = useState<ProductionEstimate>(initial.data),
     [savedId, setSavedId] = useState<string | undefined>(initial.id),
@@ -443,6 +451,13 @@ export function EstimateEditor({ saved }: { saved: Saved[] }) {
           <Save size={16} />
           {busy ? "Menyimpan…" : "Simpan template"}
         </Button>
+        {purchaseState && (
+          <TemplatePurchaseButton
+            state={purchaseState}
+            template={data}
+            label="Gunakan untuk pembelian"
+          />
+        )}
         <Link className="button button-secondary" href="/production">
           Buka produksi aktual →
         </Link>

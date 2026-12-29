@@ -122,8 +122,10 @@ export function UsageGuide({ role }: { role: Role }) {
             >
               <ol>
                 <li>
-                  Pilih <strong>Catat pembelian</strong>. Isi tanggal, pemasok,
-                  dan akun pembayaran jika dibayar tunai.
+                  Pilih <strong>Catat pembelian</strong>, atau{" "}
+                  <strong>Pembelian dari template</strong> untuk mengisi daftar
+                  bahan dari template tersimpan. Isi tanggal, pemasok, dan akun
+                  pembayaran jika dibayar tunai.
                 </li>
                 <li>
                   Tambahkan bahan, jumlah dalam satuan stok, dan{" "}
@@ -140,6 +142,14 @@ export function UsageGuide({ role }: { role: Role }) {
                   bahan bertambah.
                 </li>
               </ol>
+              <p className="guide-note">
+                Dari kalkulator, tombol <strong>Gunakan untuk pembelian</strong>{" "}
+                memakai angka yang sedang Anda edit. Periksa jumlah yang
+                benar-benar dibeli hari ini, hapus baris yang tidak dibeli, dan
+                sesuaikan biaya aktual. Jumlah 30 siklus bulanan tidak
+                menggandakan pembelian. Stok lama tetap ada; pembelian baru
+                menambah persediaan.
+              </p>
               <p className="guide-note">
                 Harga acuan adalah patokan. Nilai persediaan mengikuti biaya
                 pembelian aktual. Pembelian yang sudah tercatat di sini tidak

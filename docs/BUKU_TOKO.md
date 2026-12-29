@@ -46,6 +46,14 @@ Menu Produksi → **Kalkulator & contoh produksi**, atau `/production/calculator
 
 Template tersimpan terbaru langsung dibuka saat masuk kalkulator. Jumlah dan harga dapat diubah, disimpan, lalu dibuka kembali. Server memvalidasi isian dan menghitung ulang ringkasannya. Template tidak memposting produksi, mengurangi stok, menambah omzet aktual, atau menggerakkan kas.
 
+### Pembelian harian dari template
+
+Di **Bahan baku**, pilih **Pembelian dari template**. Sistem memakai template tersimpan terbaru yang valid; jika ada beberapa, pilih melalui daftar template. Jika belum ada, **Siapkan template harian** membuka kalkulator. Dari kalkulator, tombol **Gunakan untuk pembelian** memakai angka yang sedang ditampilkan, termasuk perubahan yang belum disimpan.
+
+Formulir pembelian terisi daftar bahan, jumlah pembelian satu siklus dan total biaya per baris (`jumlah dibeli × harga per satuan`). Jumlah bahan terpakai, biaya langsung produksi dan pengali siklus bulanan tidak dimasukkan sebagai pembelian tambahan. Cocokkan satuan stok; tidak ada konversi otomatis. Bahan yang namanya hilang, tidak aktif atau ganda perlu dipilih manual, dengan nama template dan nominal tetap terlihat. Baris biaya Rp0 atau melebihi batas diberi petunjuk untuk diperbaiki.
+
+Sesuaikan pembelian aktual hari itu, hapus bahan yang tidak dibeli, isi pemasok/tanggal dan akun pembayaran atau status kredit. Pilih **Cek ulang → Simpan**. Hanya tahap Simpan yang menambah stok dan mencatat pembayaran/utang melalui alur pembelian biasa. Stok lama tetap ditambahkan dengan pembelian baru, dan template tidak diubah oleh transaksi pembelian. Lanjutkan **Produksi → Tambah produksi** untuk mencatat pemakaian bahan dan hasil produk; pembelian sendiri belum menambah stok produk siap kirim.
+
 | Angka contoh | Nilai |
 |---|---:|
 | Potensi omzet semua hasil produksi | Rp1.318.000 |
