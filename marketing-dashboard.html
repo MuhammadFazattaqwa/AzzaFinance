@@ -1,0 +1,1744 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proyek desain baru Prototype</title>
+<style>
+html, body { margin: 0; padding: 0; } script, style { display: none !important; }
+
+@font-face {
+  font-family: "Inter";
+  font-display: swap;
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("/prototype-fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+iconify-icon { display: inline-block; flex: none; height: 1em; width: 1em; }
+
+/* src/styles/tokens.css */
+:root {
+
+
+  --color-brand: #8ee900;
+  --color-chart-2: #3392ff;
+  --color-chart-3: #b662f4;
+  --color-chart-4: #ef5aaf;
+  --color-bg-app: #ffffff;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #fafafa;
+  --color-bg-card: #f6f6f7;
+  --color-bg-hover: #f6f6f7;
+  --color-bg-muted: #f4f4f5;
+  --color-bg-input: #f8f8f9;
+  --color-bg-icon: #ededee;
+  --color-bg-inverse: #111318;
+  --color-bg-overlay: #0c0e13;
+  --color-bg-sidebar: #111318;
+  --color-bg-sidebar-top: #171a21;
+  --color-bg-sidebar-bottom: #0d0f14;
+  --color-bg-sidebar-card: #171a20;
+  --color-bg-sidebar-hover: #1a1d24;
+  --color-bg-sidebar-selected: #ffffff;
+  --color-bg-sidebar-track: #2a2e37;
+  --color-bg-sidebar-avatar: #2c303a;
+  --color-border-default: #e8e8ea;
+  --color-border-control: #e4e5e8;
+  --color-border-strong: #d9dade;
+  --color-border-focus: #2878f7;
+  --color-border-selected: #2878f7;
+  --color-border-sidebar: #23262f;
+  --color-border-sidebar-strong: #2d3039;
+  --color-text-primary: #101114;
+  --color-text-body: #2c2e33;
+  --color-text-tab: #3b3e45;
+  --color-text-secondary: #72747a;
+  --color-text-tertiary: #9a9ca1;
+  --color-text-disabled: #aaaaaa;
+  --color-text-selected: #2878f7;
+  --color-text-inverse: #ffffff;
+  --color-text-on-brand: #101114;
+  --color-text-on-sidebar: #ffffff;
+  --color-text-on-sidebar-secondary: #8f93a0;
+  --color-text-on-sidebar-tertiary: #686d7a;
+  --color-action-primary: #2878f7;
+  --color-action-primary-top: #4094ff;
+  --color-action-primary-bottom: #1d6ce8;
+  --color-action-primary-border: #1768e7;
+  --color-action-primary-hover: #2171ef;
+  --color-action-primary-hover-top: #358cff;
+  --color-action-primary-hover-bottom: #1964dc;
+  --color-action-primary-hover-border: #125fda;
+  --color-action-primary-text: #ffffff;
+  --color-action-secondary: #ffffff;
+  --color-action-secondary-hover: #f8f8f8;
+  --color-status-success: #19c86b;
+  --color-status-success-bg: #d9fae8;
+  --color-status-warning: #f5c318;
+  --color-status-warning-bg: #fff3bd;
+  --color-status-danger: #ef233c;
+  --color-status-info: #6671ff;
+  --color-status-info-bg: #e0e3ff;
+  --color-trend-up: #426b08;
+  --color-trend-up-bg: #d6f99a;
+  --color-trend-down: #bd2148;
+  --color-trend-down-bg: #ffd2dc;
+  --color-tag-1: #2b56b4;
+  --color-tag-1-bg: #cfe2ff;
+  --color-tag-2: #0e6570;
+  --color-tag-2-bg: #b9f2f5;
+  --color-tag-3: #466d12;
+  --color-tag-3-bg: #d9f6a9;
+  --color-tag-4: #795500;
+  --color-tag-4-bg: #ffec94;
+  --color-tag-5: #8531b4;
+  --color-tag-5-bg: #efdafa;
+  --color-chart-1: #8ee900;
+  --color-chart-1-line: #69b600;
+  --color-chart-2-subtle: #dce9fb;
+  --color-chart-3-line: #b14cff;
+  --color-chart-5: #2878f7;
+  --color-chart-grid: #e5e5e7;
+  --color-shadow: #000000;
+  --color-shadow-cool: #101828;
+  --color-shadow-dark: #0c0e13;
+  --color-shadow-primary: #1659cb;
+  --color-highlight: #ffffff;
+}
+html { font-family: var(--font-body, system-ui, sans-serif); }
+button, input, select, textarea { font: inherit; }
+
+
+/* src/pages/marketing.page.html */
+.p-marketing__table-card{border:1px solid var(--color-border-default);border-radius:16px;overflow:hidden;background:var(--color-bg-surface)}.p-marketing__table-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:13px 14px}.p-marketing__result-kicker{color:var(--color-text-secondary);font-size:11px}.p-marketing__result-count{font-weight:650;font-size:13px}.p-marketing__filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.p-marketing__select,.p-marketing__search{min-height:36px;border:1px solid var(--color-border-default);border-radius:10px;background:var(--color-bg-surface);color:var(--color-text-body)}.p-marketing__select{padding:0 30px 0 10px}.p-marketing__search-wrap{position:relative}.p-marketing__search-wrap iconify-icon{position:absolute;inset-inline-start:11px;inset-block-start:10px;color:var(--color-text-tertiary)}.p-marketing__search{width:170px;padding:0 11px 0 32px;background:var(--color-bg-input)}.p-marketing__table-scroll{overflow-x:auto;background:linear-gradient(to right,var(--color-bg-surface) 30%,color-mix(in srgb, var(--color-highlight) 0%, transparent)),linear-gradient(to right,color-mix(in srgb, var(--color-highlight) 0%, transparent),var(--color-bg-surface) 70%) 100% 0,linear-gradient(to right,color-mix(in srgb, var(--color-shadow) 8%, transparent),transparent),linear-gradient(to left,color-mix(in srgb, var(--color-shadow) 8%, transparent),transparent) 100% 0;background-repeat:no-repeat;background-size:40px 100%,40px 100%,12px 100%,12px 100%;background-attachment:local,local,scroll,scroll}.p-marketing__table{width:100%;min-width:900px;border-collapse:collapse}.p-marketing__table th,.p-marketing__table td{height:58px;padding:0 10px;border-block-start:1px solid var(--color-border-default);text-align:start;white-space:nowrap}.p-marketing__table th{height:43px;background:var(--color-bg-subtle);color:var(--color-text-tertiary);font-size:11px;font-weight:600}.p-marketing__check{width:15px;height:15px;accent-color:var(--color-action-primary)}.p-marketing__campaign-name{display:flex;align-items:center;gap:9px;min-width:0}.p-marketing__channel-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--color-bg-icon);color:var(--color-text-primary);font-size:14px}.p-marketing__campaign-text{max-width:230px;overflow:hidden;text-overflow:ellipsis}.p-marketing__delivery{display:inline-flex;align-items:center;gap:7px;min-width:108px;padding:7px 9px;border:1px solid var(--color-border-default);border-radius:9px;background:var(--color-bg-surface);color:var(--color-text-body)}.p-marketing__dot{width:7px;height:7px;border-radius:50%}.p-marketing__dot--active{background:var(--color-status-success);box-shadow:0 0 0 3px var(--color-status-success-bg)}.p-marketing__dot--paused{background:var(--color-status-warning);box-shadow:0 0 0 3px var(--color-status-warning-bg)}.p-marketing__dot--draft{background:var(--color-status-info);box-shadow:0 0 0 3px var(--color-status-info-bg)}.p-marketing__objective{display:inline-flex;padding:2px 7px;border-radius:6px}.p-marketing__objective--blue{background:var(--color-tag-1-bg);color:var(--color-tag-1)}.p-marketing__objective--cyan{background:var(--color-tag-2-bg);color:var(--color-tag-2)}.p-marketing__objective--lime{background:var(--color-tag-3-bg);color:var(--color-tag-3)}.p-marketing__objective--yellow{background:var(--color-tag-4-bg);color:var(--color-tag-4)}.p-marketing__objective--purple{background:var(--color-tag-5-bg);color:var(--color-tag-5)}.p-marketing__spend{display:inline-block;padding:3px 7px;border-radius:6px;background:var(--color-bg-muted);font-variant-numeric:tabular-nums}.p-marketing__row-actions{display:flex;gap:7px}.p-marketing__mini-btn{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--color-border-default);border-radius:9px;background:var(--color-action-secondary)}.p-marketing__mini-btn:hover{background:var(--color-bg-muted)}.p-marketing__pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border-block-start:1px solid var(--color-border-default)}.p-marketing__pages{display:flex;gap:3px}.p-marketing__page-btn{min-width:32px;height:32px;border:0;border-radius:8px;background:transparent}.p-marketing__page-btn[aria-current="page"]{border:1px solid var(--color-border-default);background:var(--color-bg-surface);box-shadow:0 1px 2px color-mix(in srgb, var(--color-shadow) 5%, transparent)}.p-marketing__no-results{padding:46px;text-align:center;color:var(--color-text-secondary)}.p-marketing__no-results strong{display:block;color:var(--color-text-primary);margin-block-end:4px}.p-marketing__notifications-panel{position:fixed;z-index:25;inset-block-start:72px;inset-inline-end:20px;width:min(330px,calc(100vw - 32px));padding:8px;border:1px solid var(--color-border-default);border-radius:14px;background:var(--color-bg-surface);box-shadow:0 18px 55px color-mix(in srgb, var(--color-shadow) 16%, transparent)}.p-marketing__notifications-panel[hidden]{display:none}.p-marketing__notification{padding:10px;border-radius:9px}.p-marketing__notification:hover{background:var(--color-bg-hover)}.p-marketing__notification strong,.p-marketing__notification span{display:block}.p-marketing__notification span{color:var(--color-text-secondary);font-size:11px;margin-block-start:2px}
+@media(max-width:780px){.p-marketing__table-toolbar{align-items:flex-start;flex-direction:column}.p-marketing__filters{width:100%}.p-marketing__select,.p-marketing__search-wrap,.p-marketing__search{flex:1;min-width:140px}.p-marketing__pagination>.p-marketing__btn span{display:none}}
+
+/* src/pages/marketing.page.html */
+@font-face{font-family:Inter;src:local("Inter"),url("https://cdn.jsdelivr.net/npm/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+.p-marketing{font-family:Inter,Arial,sans-serif;display:grid;grid-template-columns:224px minmax(0,1fr);gap:0;background:var(--color-bg-app);color:var(--color-text-primary);font-size:14px;line-height:1.45;min-width:0}
+.p-marketing *{box-sizing:border-box}.p-marketing button,.p-marketing input,.p-marketing select{font:inherit}.p-marketing button,.p-marketing select{cursor:pointer}.p-marketing button:focus-visible,.p-marketing input:focus-visible,.p-marketing select:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}.p-marketing__rail{position:fixed;z-index:10;inset-block:0;inset-inline-start:0;width:224px;height:100vh;min-height:0!important;padding:18px 14px;display:flex;flex-direction:column;gap:18px;border-inline-end:1px solid var(--color-border-sidebar);overflow:auto}.p-marketing__brand{display:flex;align-items:center;gap:10px;padding:2px 6px 12px}.p-marketing__brandmark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--color-brand);color:var(--color-text-on-brand);font-weight:800}.p-marketing__brandcopy{min-width:0}.p-marketing__brandcopy strong{display:block;font-size:14px}.p-marketing__brandcopy span{display:block;color:var(--color-text-on-sidebar-secondary);font-size:11px}.p-marketing__workspace{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:1px solid var(--color-border-sidebar-strong);border-radius:12px;background:var(--color-bg-sidebar-hover);color:var(--color-text-on-sidebar);text-align:start}.p-marketing__workspace iconify-icon:last-child{margin-inline-start:auto;color:var(--color-text-on-sidebar-secondary)}.p-marketing__nav-label{margin:5px 8px 4px;color:var(--color-text-on-sidebar-tertiary);font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}.p-marketing__nav{display:grid;gap:3px}.p-marketing__nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:var(--color-text-on-sidebar);text-decoration:none;font-weight:500}.p-marketing__nav a:hover{background:var(--color-bg-sidebar-hover);color:var(--color-text-on-sidebar)}.p-marketing__nav a[aria-current="page"]{background:var(--color-bg-sidebar-selected);color:var(--color-text-primary)}.p-marketing__nav a[aria-current="page"]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--color-border-selected);margin-inline-start:auto}.p-marketing__nav iconify-icon{font-size:17px}.p-marketing__rail-spacer{flex:1}.p-marketing__rail-card{padding:12px;border:1px solid var(--color-border-sidebar-strong);border-radius:14px;background:var(--color-bg-sidebar-card)}.p-marketing__rail-card p{margin:0 0 10px;color:var(--color-text-on-sidebar-secondary);font-size:12px}.p-marketing__rail-card strong{display:block;margin-block-end:4px}.p-marketing__rail-progress{height:5px;border-radius:99px;background:var(--color-bg-sidebar-track);overflow:hidden}.p-marketing__rail-progress span{display:block;width:68%;height:100%;background:var(--color-brand)}.p-marketing__profile{display:flex;align-items:center;gap:9px;padding:7px 6px}.p-marketing__avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--color-bg-sidebar-avatar);color:var(--color-text-on-sidebar);font-weight:700}.p-marketing__profile-copy{min-width:0}.p-marketing__profile-copy strong,.p-marketing__profile-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.p-marketing__profile-copy span{color:var(--color-text-on-sidebar-tertiary);font-size:11px}.p-marketing__content{grid-column:2;min-width:0;padding:20px 20px 28px}.p-marketing__btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid var(--color-border-default);border-radius:11px;background:var(--color-action-secondary);color:var(--color-text-primary);font-weight:600;box-shadow:0 1px 2px color-mix(in srgb, var(--color-shadow) 4%, transparent)}.p-marketing__btn:hover{background:var(--color-action-secondary-hover)}.p-marketing__btn--primary{border-color:var(--color-action-primary);background:var(--color-action-primary);color:var(--color-action-primary-text)}.p-marketing__btn--primary:hover{background:var(--color-action-primary-hover)}.p-marketing__badge{display:inline-flex;align-items:center;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:600}.p-marketing__badge--up{background:var(--color-trend-up-bg);color:var(--color-trend-up)}.p-marketing__badge--down{background:var(--color-trend-down-bg);color:var(--color-trend-down)}.p-marketing__card{background:var(--color-bg-card);border-radius:16px}.p-marketing__sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.p-marketing__modal[hidden],.p-marketing__toast[hidden]{display:none}.p-marketing__modal{position:fixed;z-index:30;inset:0;display:grid;place-items:center;padding:20px;background:color-mix(in srgb, var(--color-bg-overlay) 55%, transparent)}.p-marketing__dialog{width:min(460px,100%);padding:20px;border:0;border-radius:18px;background:var(--color-bg-surface);box-shadow:0 24px 80px color-mix(in srgb, var(--color-shadow) 20%, transparent)}.p-marketing__dialog h2{margin:0 0 5px;font-size:20px}.p-marketing__dialog p{margin:0 0 18px;color:var(--color-text-secondary)}.p-marketing__form{display:grid;gap:13px}.p-marketing__field{display:grid;gap:6px;font-weight:600}.p-marketing__field input,.p-marketing__field select{width:100%;min-height:42px;padding:0 11px;border:1px solid var(--color-border-strong);border-radius:10px;background:var(--color-bg-surface)}.p-marketing__dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-block-start:6px}.p-marketing__toast{position:fixed;z-index:40;inset-inline-end:24px;inset-block-end:24px;padding:12px 16px;border-radius:12px;background:var(--color-bg-inverse);color:var(--color-text-inverse);box-shadow:0 10px 35px color-mix(in srgb, var(--color-shadow) 22%, transparent)}
+@media(max-width:980px){.p-marketing{grid-template-columns:76px minmax(0,1fr)}.p-marketing__rail{width:76px;padding-inline:10px}.p-marketing__brandcopy,.p-marketing__workspace span,.p-marketing__workspace iconify-icon:last-child,.p-marketing__nav-label,.p-marketing__nav a span,.p-marketing__nav a::after,.p-marketing__rail-card,.p-marketing__profile-copy{display:none}.p-marketing__brand,.p-marketing__workspace,.p-marketing__nav a,.p-marketing__profile{justify-content:center}.p-marketing__content{grid-column:2}}
+@media(max-width:680px){.p-marketing{display:block}.p-marketing__rail{position:relative;z-index:auto;inset:auto;width:auto;height:auto;min-height:0!important;display:flex;flex-direction:row;align-items:center;overflow-x:auto;border-inline-end:0;border-block-end:1px solid var(--color-border-sidebar)}.p-marketing__brand{padding:0}.p-marketing__workspace,.p-marketing__rail-spacer,.p-marketing__profile{display:none}.p-marketing__nav{display:flex}.p-marketing__nav a{min-width:42px}.p-marketing__content{padding:14px}}
+
+/* src/pages/marketing.page.html */
+.p-marketing__topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-block-end:14px}.p-marketing__crumbs{display:flex;align-items:center;gap:7px;color:var(--color-text-tertiary);font-size:12px;margin-block-end:11px}.p-marketing__crumbs strong{color:var(--color-text-body)}.p-marketing__title{margin:0;font-size:24px;line-height:1.15;font-weight:650;letter-spacing:-.025em}.p-marketing__subtitle{margin:5px 0 0;color:var(--color-text-secondary);font-size:13px}.p-marketing__actions{display:flex;gap:8px;align-items:center;padding-block-start:4px}.p-marketing__icon-btn{position:relative;width:38px;padding:0}.p-marketing__notice-dot{position:absolute;inset-block-start:-4px;inset-inline-end:-3px;display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border:2px solid var(--color-bg-surface);border-radius:99px;background:var(--color-status-danger);color:var(--color-text-inverse);font-size:9px}.p-marketing__kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.p-marketing__kpi{min-width:0;padding:14px 15px 15px}.p-marketing__kpi-head{display:flex;align-items:center;justify-content:space-between;margin-block-end:16px}.p-marketing__kpi-icon{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:var(--color-bg-surface);font-size:16px}.p-marketing__kpi-label{color:var(--color-text-secondary);font-size:12px;font-weight:550}.p-marketing__kpi-row{display:flex;align-items:flex-end;gap:9px;flex-wrap:wrap}.p-marketing__kpi-value{font-size:25px;font-weight:550;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+@media(max-width:900px){.p-marketing__kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:580px){.p-marketing__topbar{display:block}.p-marketing__actions{margin-block-start:14px;flex-wrap:wrap}.p-marketing__kpis{grid-template-columns:1fr}.p-marketing__actions .p-marketing__btn span{display:none}}
+
+/* src/pages/marketing.page.html */
+.p-marketing__analytics-grid{display:grid;grid-template-columns:1.05fr 1.05fr .9fr;gap:12px}.p-marketing__analytics-grid+.p-marketing__analytics-grid{grid-template-columns:1fr 1fr;margin-block-start:12px}.p-marketing__chart-card{min-width:0;padding:15px;overflow:hidden}.p-marketing__chart-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.p-marketing__chart-title{margin:0;color:var(--color-text-secondary);font-size:12px;font-weight:550}.p-marketing__chart-value{display:flex;align-items:center;gap:9px;margin-block-start:3px}.p-marketing__chart-value strong{font-size:25px;font-weight:550;line-height:1;font-variant-numeric:tabular-nums}.p-marketing__period{min-height:32px;padding:0 10px}.p-marketing__chart-body{height:185px;margin-block-start:12px}.p-marketing__chart-body svg{width:100%;height:100%;overflow:visible}.p-marketing__funnel{display:flex;align-items:center;justify-content:center;height:100%;gap:0}.p-marketing__funnel-step{position:relative;display:flex;align-items:center;justify-content:center;height:112px;color:var(--color-text-primary);font-weight:650}.p-marketing__funnel-step::after{content:"";position:absolute;z-index:0;inset-block:10px;inset-inline:-9px 0;border-radius:0 30px 30px 0;background:inherit;opacity:.18}.p-marketing__funnel-step span{position:relative;z-index:1;padding:2px 8px;border-radius:99px;background:color-mix(in srgb, var(--color-highlight) 82%, transparent)}.p-marketing__funnel-step--a{width:30%;background:var(--color-chart-1);border-radius:12px 26px 26px 12px}.p-marketing__funnel-step--b{width:28%;height:74px;background:var(--color-chart-2)}.p-marketing__funnel-step--c{width:23%;height:49px;background:var(--color-chart-3)}.p-marketing__funnel-step--d{width:19%;height:34px;background:var(--color-chart-4);border-radius:0 9px 9px 0}.p-marketing__legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-block-start:9px}.p-marketing__legend-item{min-width:0;padding:7px 8px;border-radius:10px;background:var(--color-bg-surface)}.p-marketing__legend-label{display:flex;align-items:center;gap:6px;color:var(--color-text-secondary);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.p-marketing__swatch{width:9px;height:9px;flex:0 0 auto;border-radius:3px}.p-marketing__legend-item strong{display:block;margin-block-start:2px;font-size:12px;font-variant-numeric:tabular-nums}.p-marketing__donut-wrap{position:relative;height:177px}.p-marketing__donut-center{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}.p-marketing__donut-center strong{font-size:31px;font-weight:500;line-height:1}.p-marketing__donut-center span{color:var(--color-text-tertiary);font-size:11px}.p-marketing__donut-legend{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-block-start:4px;color:var(--color-text-secondary);font-size:11px}.p-marketing__channel-tabs{display:flex;gap:2px;border-block-end:1px solid var(--color-border-default);margin:-15px -15px 11px;padding:0 10px;overflow-x:auto}.p-marketing__tab{min-height:39px;padding:0 8px;border:0;border-block-end:2px solid transparent;background:transparent;color:var(--color-text-tab);white-space:nowrap}.p-marketing__tab[aria-selected="true"]{border-color:var(--color-border-selected);color:var(--color-text-selected);font-weight:600}.p-marketing__channels{display:grid;gap:5px}.p-marketing__channel{position:relative;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;min-height:35px;padding:0 8px;overflow:hidden}.p-marketing__channel::before{content:"";position:absolute;z-index:0;inset:0 auto 0 0;width:var(--value);border-radius:8px;background:var(--color-chart-2-subtle)}.p-marketing__channel span,.p-marketing__channel strong{position:relative;z-index:1;font-size:12px}.p-marketing__channel span{display:flex;align-items:center;gap:7px}.p-marketing__channel strong{font-weight:500}.p-marketing__plot-grid line{stroke:var(--color-chart-grid);stroke-dasharray:3 5}.p-marketing__axis{display:flex;justify-content:space-between;color:var(--color-text-tertiary);font-size:10px;margin-block-start:-6px;padding-inline:20px 5px}.p-marketing__metrics-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-block-start:8px}.p-marketing__metrics-strip .p-marketing__legend-item{padding:9px 10px}.p-marketing__empty-tab[hidden]{display:none}.p-marketing__empty-tab{display:grid;place-items:center;height:178px;color:var(--color-text-secondary);font-size:12px;text-align:center}
+@media(max-width:1100px){.p-marketing__analytics-grid{grid-template-columns:1fr 1fr}.p-marketing__analytics-grid>.p-marketing__chart-card:last-child{grid-column:1/-1}}@media(max-width:760px){.p-marketing__analytics-grid,.p-marketing__analytics-grid+.p-marketing__analytics-grid{grid-template-columns:1fr}.p-marketing__analytics-grid>.p-marketing__chart-card:last-child{grid-column:auto}.p-marketing__legend{grid-template-columns:repeat(2,1fr)}}
+
+/* src/pages/marketing.page.html */
+.p-marketing{grid-template-columns:252px minmax(0,1fr)}
+.p-marketing__rail{inset-block:12px;inset-inline-start:12px;width:228px;height:calc(100vh - 24px);border:1px solid var(--color-border-sidebar-strong);border-radius:22px;background:linear-gradient(155deg,var(--color-bg-sidebar-top) 0%,var(--color-bg-sidebar) 58%,var(--color-bg-sidebar-bottom) 100%)!important;box-shadow:inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 4.5%, transparent),0 1px 2px color-mix(in srgb, var(--color-shadow-dark) 24%, transparent),0 16px 42px color-mix(in srgb, var(--color-shadow-dark) 18%, transparent)}
+.p-marketing__btn,.p-marketing__mini-btn,.p-marketing__select,.p-marketing__search{border-color:var(--color-border-control);box-shadow:0 1px 2px color-mix(in srgb, var(--color-shadow-cool) 7%, transparent),inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 72%, transparent);transition:transform .14s ease,box-shadow .14s ease,background-color .14s ease,border-color .14s ease}
+.p-marketing__btn:hover,.p-marketing__mini-btn:hover{border-color:var(--color-border-strong);box-shadow:0 2px 5px color-mix(in srgb, var(--color-shadow-cool) 10%, transparent),inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 82%, transparent)}
+.p-marketing__btn:active,.p-marketing__mini-btn:active{transform:translateY(1px);box-shadow:0 0 0 transparent,inset 0 1px 2px color-mix(in srgb, var(--color-shadow-cool) 8%, transparent)}
+.p-marketing__btn--primary{border-color:var(--color-action-primary-border);background:linear-gradient(180deg,var(--color-action-primary-top) 0%,var(--color-action-primary) 52%,var(--color-action-primary-bottom) 100%);box-shadow:0 1px 2px color-mix(in srgb, var(--color-shadow-primary) 30%, transparent),inset 0 1px 0 color-mix(in srgb, var(--color-highlight) 28%, transparent)}
+.p-marketing__btn--primary:hover{border-color:var(--color-action-primary-hover-border);background:linear-gradient(180deg,var(--color-action-primary-hover-top) 0%,var(--color-action-primary-hover) 55%,var(--color-action-primary-hover-bottom) 100%)}
+@media(max-width:980px){.p-marketing{grid-template-columns:88px minmax(0,1fr)}.p-marketing__rail{inset-block:8px;inset-inline-start:8px;width:68px;height:calc(100vh - 16px);border-radius:18px}}
+@media(max-width:680px){.p-marketing{display:block}.p-marketing__rail{position:relative;inset:auto;width:auto;height:auto;margin:8px;border-radius:18px}}
+</style>
+<script data-iconify-canvas>(() => {
+  const define = customElements.define;
+  customElements.define = function (name, constructor, options) {
+    if (name === "iconify-icon" && constructor?.prototype) constructor.prototype.startObserver = function () {};
+    return define.call(this, name, constructor, options);
+  };
+})();</script>
+<script crossorigin="anonymous" data-iconify-runtime defer integrity="sha384-Hj2pe/JEGitdWiVWNPuXWhAdYtdM+ZO+s0KuZHaAk1oAbeAtNas7R6hKlmbInTM4" src="https://code.iconify.design/iconify-icon/3.0.0/iconify-icon.min.js"></script>
+</head>
+<body>
+<section data-prototype-page data-page-id="marketing" data-route="/marketing"><main
+    aria-label="Marketing Dashboard"
+    class="p-marketing"
+    data-node-id="marketing"
+    style="min-height: 100vh;"
+  >
+    <aside class="p-marketing__rail" data-node-id="marketing-sidebar" style="min-height:100vh; background:var(--color-bg-sidebar); color:var(--color-text-on-sidebar);">
+  <div class="p-marketing__brand">
+  <div class="p-marketing__brandmark">N</div>
+  <div class="p-marketing__brandcopy"><strong>Northstar</strong><span>Ruang kerja pertumbuhan</span></div>
+</div>
+<button class="p-marketing__workspace" type="button" data-action="workspace-menu" aria-expanded="false"><iconify-icon icon="lucide:layers-3" aria-hidden="true"></iconify-icon><span>Orbit Studio</span><iconify-icon icon="lucide:chevrons-up-down" aria-hidden="true"></iconify-icon></button>
+<nav class="p-marketing__nav" aria-label="Primary navigation">
+  <p class="p-marketing__nav-label">Workspace</p>
+  <a href="#overview" aria-current="page"><iconify-icon icon="lucide:gauge" aria-hidden="true"></iconify-icon><span>Ringkasan</span></a>
+  <a href="#campaigns"><iconify-icon icon="lucide:megaphone" aria-hidden="true"></iconify-icon><span>Kampanye</span></a>
+  <a href="#audience"><iconify-icon icon="lucide:users-round" aria-hidden="true"></iconify-icon><span>Audiens</span></a>
+  <a href="#content"><iconify-icon icon="lucide:layout-template" aria-hidden="true"></iconify-icon><span>Konten</span></a>
+  <p class="p-marketing__nav-label">Manage</p>
+  <a href="#automation"><iconify-icon icon="lucide:workflow" aria-hidden="true"></iconify-icon><span>Otomatisasi</span></a>
+  <a href="#reports"><iconify-icon icon="lucide:chart-no-axes-combined" aria-hidden="true"></iconify-icon><span>Laporan</span></a>
+  <a href="#settings"><iconify-icon icon="lucide:settings-2" aria-hidden="true"></iconify-icon><span>Pengaturan</span></a>
+</nav>
+<div class="p-marketing__rail-spacer"></div>
+<div class="p-marketing__rail-card"><strong>Target bulanan</strong><p>$68.240 dari target pendapatan $100.000</p><div class="p-marketing__rail-progress"><span></span></div></div>
+<div class="p-marketing__profile"><div class="p-marketing__avatar">MS</div><div class="p-marketing__profile-copy"><strong>Maya Singh</strong><span>maya@northstar.co</span></div></div>
+<!-- agent:marketing.sidebar-content -->
+<!-- agent:marketing.sidebar-content -->
+</aside>
+<section class="p-marketing__content p-marketing__overview" data-node-id="marketing-overview" id="overview" style="min-height:220px;">
+  <header class="p-marketing__topbar">
+  <div><div class="p-marketing__crumbs"><span>Orbit Studio</span><iconify-icon icon="lucide:chevron-right" aria-hidden="true"></iconify-icon><strong>Marketing</strong></div><h1 class="p-marketing__title">Marketing</h1><p class="p-marketing__subtitle">Pantau akuisisi, belanja, dan performa kampanye.</p></div>
+  <div class="p-marketing__actions">
+    <button class="p-marketing__btn p-marketing__icon-btn" type="button" data-action="notifications" aria-expanded="false" aria-label="Open notifications"><iconify-icon icon="lucide:bell" aria-hidden="true"></iconify-icon><span class="p-marketing__notice-dot">5</span></button>
+    <button class="p-marketing__btn" type="button" data-action="focus-filters"><iconify-icon icon="lucide:list-filter" aria-hidden="true"></iconify-icon><span>Filter</span></button>
+    <button class="p-marketing__btn p-marketing__btn--primary" type="button" data-action="new-campaign"><iconify-icon icon="lucide:plus" aria-hidden="true"></iconify-icon><span>Kampanye baru</span></button>
+  </div>
+</header>
+<div class="p-marketing__kpis" aria-label="Marketing summary">
+  <article class="p-marketing__card p-marketing__kpi"><div class="p-marketing__kpi-head"><div class="p-marketing__kpi-icon"><iconify-icon icon="lucide:badge-dollar-sign" aria-hidden="true"></iconify-icon></div><span class="p-marketing__kpi-label">Last 30 days</span></div><div class="p-marketing__kpi-label">Ad spend</div><div class="p-marketing__kpi-row"><strong class="p-marketing__kpi-value">$24,380</strong><span class="p-marketing__badge p-marketing__badge--up">+8.4%</span></div></article>
+  <article class="p-marketing__card p-marketing__kpi"><div class="p-marketing__kpi-head"><div class="p-marketing__kpi-icon"><iconify-icon icon="lucide:scan-eye" aria-hidden="true"></iconify-icon></div><span class="p-marketing__kpi-label">Across channels</span></div><div class="p-marketing__kpi-label">Impressions</div><div class="p-marketing__kpi-row"><strong class="p-marketing__kpi-value">1.94M</strong><span class="p-marketing__badge p-marketing__badge--up">+12.6%</span></div></article>
+  <article class="p-marketing__card p-marketing__kpi"><div class="p-marketing__kpi-head"><div class="p-marketing__kpi-icon"><iconify-icon icon="lucide:user-round-check" aria-hidden="true"></iconify-icon></div><span class="p-marketing__kpi-label">1,286 total</span></div><div class="p-marketing__kpi-label">Conversions</div><div class="p-marketing__kpi-row"><strong class="p-marketing__kpi-value">1,286</strong><span class="p-marketing__badge p-marketing__badge--up">+5.2%</span></div></article>
+  <article class="p-marketing__card p-marketing__kpi"><div class="p-marketing__kpi-head"><div class="p-marketing__kpi-icon"><iconify-icon icon="lucide:mouse-pointer-click" aria-hidden="true"></iconify-icon></div><span class="p-marketing__kpi-label">Per click</span></div><div class="p-marketing__kpi-label">Cost per click</div><div class="p-marketing__kpi-row"><strong class="p-marketing__kpi-value">$1.24</strong><span class="p-marketing__badge p-marketing__badge--down">-3.1%</span></div></article>
+</div>
+<!-- agent:marketing.overview-content -->
+<!-- agent:marketing.overview-content -->
+</section>
+<section class="p-marketing__content p-marketing__analytics" data-node-id="marketing-analytics" aria-label="Marketing analytics" style="min-height:600px; padding-top:0;">
+  <div class="p-marketing__analytics-grid">
+  <article class="p-marketing__card p-marketing__chart-card"><div class="p-marketing__chart-head"><div><h2 class="p-marketing__chart-title">Acquisition funnel</h2><div class="p-marketing__chart-value"><strong>96.4K</strong><span class="p-marketing__badge p-marketing__badge--up">+5.8%</span></div></div><button class="p-marketing__btn p-marketing__period" type="button"><iconify-icon icon="lucide:calendar-days" aria-hidden="true"></iconify-icon> Last 30 days</button></div><div class="p-marketing__chart-body"><svg class="p-marketing__funnel-svg" viewBox="0 0 440 150" role="img" aria-label="Kunjungan 100 persen, pendaftaran 40 persen, uji coba 15 persen, pelanggan 5 persen">
+  <path style="fill:var(--color-chart-1)" d="M14 12H94C116 12 129 28 151 38V112C129 122 116 138 94 138H14C6 138 2 132 2 124V26C2 18 6 12 14 12Z"/>
+  <path style="fill:var(--color-chart-2)" d="M151 38H230C250 38 260 44 278 50V100C260 106 250 112 230 112H151Z"/>
+  <path style="fill:var(--color-chart-3)" d="M278 50H337C354 50 360 56 374 60V90C360 94 354 100 337 100H278Z"/>
+  <path style="fill:var(--color-chart-4)" d="M374 60H420Q434 60 434 74V76Q434 90 420 90H374Z"/>
+  <g style="fill:var(--color-bg-surface)" opacity=".92"><rect x="30" y="60" width="66" height="30" rx="15"/><rect x="176" y="60" width="58" height="30" rx="15"/><rect x="294" y="60" width="58" height="30" rx="15"/><rect x="382" y="60" width="48" height="30" rx="15"/></g>
+  <g style="fill:var(--color-text-primary)" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle"><text x="63" y="80">100%</text><text x="205" y="80">40%</text><text x="323" y="80">15%</text><text x="406" y="80">5%</text></g>
+</svg></div><div class="p-marketing__legend"><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-1)"></i>Visits</span><strong>96.4K</strong></div><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-2)"></i>Sign-ups</span><strong>38.6K</strong></div><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-3)"></i>Trials</span><strong>14.1K</strong></div><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-4)"></i>Customers</span><strong>5.2K</strong></div></div></article>
+  <article class="p-marketing__card p-marketing__chart-card"><div class="p-marketing__chart-head"><div><h2 class="p-marketing__chart-title">Spend by channel</h2><div class="p-marketing__chart-value"><strong>$24,880</strong><span class="p-marketing__badge p-marketing__badge--up">+8.4%</span></div></div><button class="p-marketing__btn p-marketing__period" type="button"><iconify-icon icon="lucide:calendar-days" aria-hidden="true"></iconify-icon> Last 30 days</button></div><div class="p-marketing__donut-wrap"><svg viewBox="0 0 320 190" role="img" aria-label="Channel spend distribution"><path d="M72 144 A88 88 0 0 1 132 61" fill="none" style="stroke:var(--color-chart-1)" stroke-width="26" stroke-linecap="round"/><path d="M151 55 A88 88 0 0 1 220 78" fill="none" style="stroke:var(--color-chart-2)" stroke-width="26" stroke-linecap="round"/><path d="M233 91 A88 88 0 0 1 246 112" fill="none" style="stroke:var(--color-chart-3)" stroke-width="26" stroke-linecap="round"/><path d="M251 128 A88 88 0 0 1 252 146" fill="none" style="stroke:var(--color-chart-4)" stroke-width="26" stroke-linecap="round"/></svg><div class="p-marketing__donut-center"><strong>46%</strong><span>Paid search</span></div></div><div class="p-marketing__donut-legend"><span><i class="p-marketing__swatch" style="display:inline-block;background:var(--color-chart-1)"></i> Paid search <b>$11,400</b></span><span><i class="p-marketing__swatch" style="display:inline-block;background:var(--color-chart-2)"></i> Paid social <b>$7,620</b></span><span><i class="p-marketing__swatch" style="display:inline-block;background:var(--color-chart-3)"></i> Email <b>$3,180</b></span><span><i class="p-marketing__swatch" style="display:inline-block;background:var(--color-chart-4)"></i> Affiliates <b>$2,680</b></span></div></article>
+  <article class="p-marketing__card p-marketing__chart-card"><div class="p-marketing__channel-tabs" role="tablist" aria-label="Acquisition detail"><button class="p-marketing__tab" type="button" role="tab" aria-selected="true" data-action="analytics-tab" data-tab="channels">Channels</button><button class="p-marketing__tab" type="button" role="tab" aria-selected="false" data-action="analytics-tab" data-tab="campaigns">Campaigns</button><button class="p-marketing__tab" type="button" role="tab" aria-selected="false" data-action="analytics-tab" data-tab="pages">Landing pages</button></div><div data-part="tab-panel" data-panel="channels" role="tabpanel"><div class="p-marketing__channels"><div class="p-marketing__channel" style="--value:100%"><span><iconify-icon icon="simple-icons:google" aria-hidden="true"></iconify-icon>Google Ads</span><strong>39%</strong></div><div class="p-marketing__channel" style="--value:67%"><span><iconify-icon icon="simple-icons:meta" aria-hidden="true"></iconify-icon>Meta</span><strong>25%</strong></div><div class="p-marketing__channel" style="--value:38%"><span><iconify-icon icon="simple-icons:x" aria-hidden="true"></iconify-icon>X Ads</span><strong>14%</strong></div><div class="p-marketing__channel" style="--value:24%"><span><iconify-icon icon="simple-icons:linkedin" aria-hidden="true"></iconify-icon>LinkedIn</span><strong>8%</strong></div><div class="p-marketing__channel" style="--value:18%"><span><iconify-icon icon="lucide:mail" aria-hidden="true"></iconify-icon>Email</span><strong>7%</strong></div></div></div><div class="p-marketing__empty-tab" data-part="tab-panel" data-panel="campaigns" role="tabpanel" hidden>Campaign breakdown will appear here.</div><div class="p-marketing__empty-tab" data-part="tab-panel" data-panel="pages" role="tabpanel" hidden>Landing page performance will appear here.</div></article>
+</div>
+<div class="p-marketing__analytics-grid">
+  <article class="p-marketing__card p-marketing__chart-card"><div class="p-marketing__chart-head"><div><h2 class="p-marketing__chart-title">Ad spend &middot; ROAS 3.6x</h2><div class="p-marketing__chart-value"><strong>$217.7K</strong><span class="p-marketing__badge p-marketing__badge--up">+9.4%</span></div></div><button class="p-marketing__btn p-marketing__period" type="button"><iconify-icon icon="lucide:calendar-days" aria-hidden="true"></iconify-icon> This year</button></div><div class="p-marketing__chart-body"><svg viewBox="0 0 560 190" role="img" aria-label="Monthly ad spend bars with return on ad spend line"><g class="p-marketing__plot-grid"><line x1="35" x2="545" y1="40" y2="40"/><line x1="35" x2="545" y1="95" y2="95"/><line x1="35" x2="545" y1="150" y2="150"/></g><g style="fill:var(--color-chart-1)"><rect x="48" y="82" width="22" height="68" rx="8"/><rect x="90" y="69" width="22" height="81" rx="8"/><rect x="132" y="65" width="22" height="85" rx="8"/><rect x="174" y="71" width="22" height="79" rx="8"/><rect x="216" y="56" width="22" height="94" rx="8"/><rect x="258" y="47" width="22" height="103" rx="8"/><rect x="300" y="51" width="22" height="99" rx="8"/><rect x="342" y="38" width="22" height="112" rx="8"/><rect x="384" y="28" width="22" height="122" rx="8"/><rect x="426" y="33" width="22" height="117" rx="8"/><rect x="468" y="17" width="22" height="133" rx="8"/><rect x="510" y="8" width="22" height="142" rx="8"/></g><polyline points="59,87 101,79 143,75 185,78 227,68 269,63 311,66 353,56 395,48 437,52 479,43 521,38" fill="none" style="stroke:var(--color-chart-5)" stroke-width="3"/><g style="fill:var(--color-chart-5);stroke:var(--color-bg-surface)" stroke-width="2"><circle cx="59" cy="87" r="4"/><circle cx="101" cy="79" r="4"/><circle cx="143" cy="75" r="4"/><circle cx="185" cy="78" r="4"/><circle cx="227" cy="68" r="4"/><circle cx="269" cy="63" r="4"/><circle cx="311" cy="66" r="4"/><circle cx="353" cy="56" r="4"/><circle cx="395" cy="48" r="4"/><circle cx="437" cy="52" r="4"/><circle cx="479" cy="43" r="4"/><circle cx="521" cy="38" r="4"/></g></svg></div><div class="p-marketing__axis"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div><div class="p-marketing__metrics-strip"><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-1)"></i>Ad spend &middot; total</span><strong>$217.7K</strong></div><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-2)"></i>ROAS &middot; average</span><strong>3.6x</strong></div></div></article>
+  <article class="p-marketing__card p-marketing__chart-card"><div class="p-marketing__chart-head"><div><h2 class="p-marketing__chart-title">Visitors</h2><div class="p-marketing__chart-value"><strong>134,400</strong><span class="p-marketing__badge p-marketing__badge--up">+8.8%</span></div></div><button class="p-marketing__btn p-marketing__period" type="button"><iconify-icon icon="lucide:calendar-days" aria-hidden="true"></iconify-icon> This year</button></div><div class="p-marketing__chart-body"><svg viewBox="0 0 560 190" role="img" aria-label="Monthly visitors by organic, paid and social channel"><defs><linearGradient id="greenArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--color-chart-1)" stop-opacity=".22"/><stop offset="1" style="stop-color:var(--color-chart-1)" stop-opacity="0"/></linearGradient><linearGradient id="blueArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--color-chart-2)" stop-opacity=".18"/><stop offset="1" style="stop-color:var(--color-chart-2)" stop-opacity="0"/></linearGradient></defs><g class="p-marketing__plot-grid"><line x1="25" x2="545" y1="35" y2="35"/><line x1="25" x2="545" y1="90" y2="90"/><line x1="25" x2="545" y1="150" y2="150"/></g><path d="M25 108 C75 105 95 96 135 99 S195 102 235 92 S295 90 335 94 S395 82 435 85 S490 72 545 67 L545 150 L25 150Z" fill="url(#greenArea)"/><path d="M25 86 C75 80 95 68 135 73 S195 77 235 64 S295 66 335 68 S395 49 435 55 S490 43 545 35 L545 150 L25 150Z" fill="url(#blueArea)"/><path d="M25 74 C75 68 95 55 135 61 S195 66 235 48 S295 54 335 55 S395 29 435 36 S490 18 545 11" fill="none" style="stroke:var(--color-chart-3-line)" stroke-width="2"/><path d="M25 86 C75 80 95 68 135 73 S195 77 235 64 S295 66 335 68 S395 49 435 55 S490 43 545 35" fill="none" style="stroke:var(--color-chart-2)" stroke-width="2"/><path d="M25 108 C75 105 95 96 135 99 S195 102 235 92 S295 90 335 94 S395 82 435 85 S490 72 545 67" fill="none" style="stroke:var(--color-chart-1-line)" stroke-width="2"/></svg></div><div class="p-marketing__axis"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div><div class="p-marketing__metrics-strip"><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-1)"></i>Organic</span><strong>74,500</strong></div><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-2)"></i>Paid</span><strong>38,500</strong></div><div class="p-marketing__legend-item"><span class="p-marketing__legend-label"><i class="p-marketing__swatch" style="background:var(--color-chart-3)"></i>Social</span><strong>21,400</strong></div></div></article>
+</div>
+<!-- agent:marketing.analytics-content -->
+<!-- agent:marketing.analytics-content -->
+</section>
+<section class="p-marketing__content p-marketing__campaigns" data-node-id="marketing-campaigns" id="campaigns" style="min-height:720px; padding-top:0;">
+  <div class="p-marketing__table-card">
+  <div class="p-marketing__table-toolbar"><div><div class="p-marketing__result-kicker">Total Results</div><div class="p-marketing__result-count" data-part="result-count">10 campaigns</div></div><div class="p-marketing__filters" data-node-id="campaign-filters"><label class="p-marketing__sr-only" for="channelFilter">Channel</label><select class="p-marketing__select" id="channelFilter" data-filter="channel"><option value="all">All channels</option><option value="google">Google Ads</option><option value="meta">Meta</option><option value="linkedin">LinkedIn</option><option value="x">X Ads</option></select><label class="p-marketing__sr-only" for="objectiveFilter">Objective</label><select class="p-marketing__select" id="objectiveFilter" data-filter="objective"><option value="all">All objectives</option><option value="awareness">Awareness</option><option value="traffic">Traffic</option><option value="conversions">Conversions</option><option value="leads">Leads</option><option value="retargeting">Retargeting</option></select><label class="p-marketing__sr-only" for="spendFilter">Spend</label><select class="p-marketing__select" id="spendFilter" data-filter="spend"><option value="all">All spend</option><option value="paid">With spend</option><option value="zero">No spend</option></select><label class="p-marketing__search-wrap" for="campaignSearch"><span class="p-marketing__sr-only">Search campaigns</span><iconify-icon icon="lucide:search" aria-hidden="true"></iconify-icon><input class="p-marketing__search" id="campaignSearch" type="search" placeholder="Search" data-action="search"></label></div></div>
+  <div class="p-marketing__table-scroll"><table class="p-marketing__table"><thead><tr><th><input class="p-marketing__check" type="checkbox" data-action="select-all" aria-label="Select all campaigns"></th><th>Campaign</th><th>Delivery</th><th>Objective</th><th>Last updated</th><th>Spend</th><th>Actions</th></tr></thead><tbody data-part="campaign-rows">
+    <tr data-row data-channel="google" data-objective="awareness" data-spend="34800"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Founder story video global"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:google" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Founder story video &middot; Global</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--active"></i>Active</span></td><td><span class="p-marketing__objective p-marketing__objective--blue">Awareness</span></td><td>Jul 22, 2026</td><td><span class="p-marketing__spend">$34,800</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="meta" data-objective="traffic" data-spend="30884"><td><input class="p-marketing__check" type="checkbox" checked aria-label="Select Holiday gift guide global"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:meta" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Holiday gift guide &middot; Global</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--paused"></i>Paused</span></td><td><span class="p-marketing__objective p-marketing__objective--cyan">Traffic</span></td><td>Sep 16, 2026</td><td><span class="p-marketing__spend">$30,884</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="linkedin" data-objective="conversions" data-spend="1330"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Founder story video US"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:linkedin" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Founder story video &middot; US</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--active"></i>Active</span></td><td><span class="p-marketing__objective p-marketing__objective--lime">Conversions</span></td><td>Dec 24, 2026</td><td><span class="p-marketing__spend">$1,330</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="google" data-objective="leads" data-spend="34445"><td><input class="p-marketing__check" type="checkbox" checked aria-label="Select Newsletter promo EU"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:google" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Newsletter promo &middot; EU</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--paused"></i>Paused</span></td><td><span class="p-marketing__objective p-marketing__objective--yellow">Leads</span></td><td>Dec 08, 2026</td><td><span class="p-marketing__spend">$34,445</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="meta" data-objective="awareness" data-spend="0"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Spring launch UK"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:meta" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Spring launch &middot; UK</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--draft"></i>Draft</span></td><td><span class="p-marketing__objective p-marketing__objective--blue">Awareness</span></td><td>Oct 04, 2026</td><td><span style="color:var(--color-text-disabled)">$0</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="google" data-objective="leads" data-spend="19116"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Brand search US"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:google" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Brand search &middot; US</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--paused"></i>Paused</span></td><td><span class="p-marketing__objective p-marketing__objective--yellow">Leads</span></td><td>Mar 23, 2026</td><td><span class="p-marketing__spend">$19,116</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="x" data-objective="awareness" data-spend="0"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Cart retargeting UK"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:x" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Cart retargeting &middot; UK</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--draft"></i>Draft</span></td><td><span class="p-marketing__objective p-marketing__objective--blue">Awareness</span></td><td>Aug 21, 2026</td><td><span style="color:var(--color-text-disabled)">$0</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="meta" data-objective="awareness" data-spend="28095"><td><input class="p-marketing__check" type="checkbox" checked aria-label="Select Newsletter promo US"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:meta" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Newsletter promo &middot; US</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--active"></i>Active</span></td><td><span class="p-marketing__objective p-marketing__objective--blue">Awareness</span></td><td>Oct 24, 2026</td><td><span class="p-marketing__spend">$28,095</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="x" data-objective="awareness" data-spend="25305"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Webinar signups UK"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:x" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Webinar signups &middot; UK</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--active"></i>Active</span></td><td><span class="p-marketing__objective p-marketing__objective--blue">Awareness</span></td><td>Mar 08, 2026</td><td><span class="p-marketing__spend">$25,305</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+    <tr data-row data-channel="google" data-objective="retargeting" data-spend="333"><td><input class="p-marketing__check" type="checkbox" aria-label="Select Case study promo UK"></td><td><div class="p-marketing__campaign-name"><span class="p-marketing__channel-icon"><iconify-icon icon="simple-icons:google" aria-hidden="true"></iconify-icon></span><span class="p-marketing__campaign-text">Case study promo &middot; UK</span></div></td><td><span class="p-marketing__delivery"><i class="p-marketing__dot p-marketing__dot--active"></i>Active</span></td><td><span class="p-marketing__objective p-marketing__objective--purple">Retargeting</span></td><td>Mar 01, 2026</td><td><span class="p-marketing__spend">$333</span></td><td><div class="p-marketing__row-actions"><button class="p-marketing__mini-btn" type="button" data-action="delete-row" aria-label="Delete campaign"><iconify-icon icon="lucide:trash-2" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="edit-row" aria-label="Edit campaign"><iconify-icon icon="lucide:pencil" aria-hidden="true"></iconify-icon></button><button class="p-marketing__mini-btn" type="button" data-action="row-menu" aria-label="More campaign actions"><iconify-icon icon="lucide:ellipsis-vertical" aria-hidden="true"></iconify-icon></button></div></td></tr>
+  </tbody></table><div class="p-marketing__no-results" data-part="no-results" hidden><iconify-icon icon="lucide:search-x" style="font-size:26px" aria-hidden="true"></iconify-icon><strong>No campaigns found</strong><span>Try changing or clearing your filters.</span></div></div>
+  <div class="p-marketing__pagination"><button class="p-marketing__btn" type="button" data-action="page-prev"><iconify-icon icon="lucide:arrow-left" aria-hidden="true"></iconify-icon><span>Previous</span></button><div class="p-marketing__pages" aria-label="Pagination"><button class="p-marketing__page-btn" type="button" data-action="page" data-page="1" aria-current="page">1</button><button class="p-marketing__page-btn" type="button" data-action="page" data-page="2">2</button><button class="p-marketing__page-btn" type="button" data-action="page" data-page="3">3</button><button class="p-marketing__page-btn" type="button" data-action="page" data-page="4">4</button><button class="p-marketing__page-btn" type="button" data-action="page" data-page="5">5</button></div><button class="p-marketing__btn" type="button" data-action="page-next"><span>Next</span><iconify-icon icon="lucide:arrow-right" aria-hidden="true"></iconify-icon></button></div>
+</div>
+<div class="p-marketing__notifications-panel" data-part="notifications" hidden><div class="p-marketing__notification"><strong>Campaign pacing alert</strong><span>Holiday gift guide reached 82% of budget.</span></div><div class="p-marketing__notification"><strong>New weekly report</strong><span>Your acquisition summary is ready.</span></div></div>
+<div class="p-marketing__modal" data-part="campaign-modal" hidden><div class="p-marketing__dialog" role="dialog" aria-modal="true" aria-labelledby="campaignModalTitle"><h2 id="campaignModalTitle">Create campaign</h2><p>Set up a local prototype campaign.</p><form class="p-marketing__form" data-action="campaign-form"><label class="p-marketing__field">Campaign name<input name="name" required placeholder="e.g. Product launch &middot; US"></label><label class="p-marketing__field">Objective<select name="objective"><option>Awareness</option><option>Traffic</option><option>Conversions</option><option>Leads</option></select></label><div class="p-marketing__dialog-actions"><button class="p-marketing__btn" type="button" data-action="close-modal">Cancel</button><button class="p-marketing__btn p-marketing__btn--primary" type="submit">Save campaign</button></div></form></div></div>
+<div class="p-marketing__toast" data-part="toast" role="status" aria-live="polite" hidden></div>
+<!-- agent:marketing.campaigns-content -->
+<!-- agent:marketing.campaigns-content -->
+</section>
+<!-- agent:page-sections -->
+  </main></section>
+<script data-rnd-canvas-runtime>
+(() => {
+  const initialRoute = "/marketing";
+
+  function showRoute() {
+    const pages = [...document.querySelectorAll("[data-prototype-page]")];
+    const route = location.hash.slice(1) || initialRoute;
+    const active = pages.find((page) => page.dataset.route === route) || pages[0];
+    if (!active) return;
+    for (const page of pages) page.hidden = page !== active;
+    const links = [...document.querySelectorAll("[data-route-link]")];
+    const matches = links.filter(link => {
+      const target = (link.getAttribute("href") || "").replace(/^#/, "");
+      return target === active.dataset.route || (link.dataset.routeMatch === "prefix" && target !== "/" && active.dataset.route.startsWith(target.replace(/\/$/, "") + "/"));
+    });
+    const longest = Math.max(0, ...matches.map(link => (link.getAttribute("href") || "").length));
+    for (const link of links) {
+      const current = active.dataset.navKey
+        ? link.dataset.navKey === active.dataset.navKey
+        : matches.includes(link) && (link.getAttribute("href") || "").length === longest;
+      if (current) link.setAttribute("aria-current", link.getAttribute("href") === "#" + active.dataset.route ? "page" : "location");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  addEventListener("hashchange", showRoute);
+  showRoute();
+})();
+
+(() => {
+  let canvasMode = "preview";
+  let hoveredNode = null;
+  let selectPointer = null;
+  let trackedPaths = [];
+  let rectFrame = 0;
+  let contentSizeFrame = 0;
+  let contentSizeTimer = 0;
+  let contentObserver = null;
+  let lastContentHeight = 0;
+  let contentMeasurementKey = "";
+  let agentRevealTimer = 0;
+  let agentFollowTimers = [];
+  let agentStagedTargets = [];
+  let agentStagedContainers = new Set();
+  let insertedTargets = [];
+  let latestAgentTargets = [];
+  let lastUserNavigationAt = 0;
+  let projectScriptController = null;
+  let lastPatchId = null;
+  let agentActivity = "idle";
+  let agentRevealQueueUntil = 0;
+  const revealedTargets = new Set();
+  const maximumAgentRevealDelay = 440;
+  // Streamed patches arrive faster than one batch animates. Later batches wait
+  // for the previous tail, but never lag the source by more than this.
+  const maximumAgentRevealBacklog = 900;
+  const agentRevealElementSelector = [
+    "a", "button", "h1", "h2", "h3", "h4", "h5", "h6", "p", "span",
+    "small", "strong", "em", "i", "img",
+    "input", "textarea", "select", "label", "figcaption", "blockquote", "table",
+    "video", "canvas", "svg", "[data-component]", "[data-part]"
+  ].join(",");
+  const userFollowPauseMs = 4000;
+  const cursorStyle = document.createElement("style");
+  cursorStyle.textContent = [
+    "html[data-canvas-picking],html[data-canvas-picking] *{cursor:default!important}",
+    "html[data-canvas-picking] body,html[data-canvas-picking] body *{user-select:none!important;-webkit-user-select:none!important}",
+    "html[data-canvas-expanded],html[data-canvas-expanded] body{overflow-y:hidden!important}",
+    "html[data-canvas-expanded] [data-prototype-page]>*{box-sizing:border-box}"
+  ].join("");
+  document.head.appendChild(cursorStyle);
+  const agentStyle = document.createElement("style");
+  agentStyle.textContent = [
+    "@keyframes rnd-agent-node-reveal{",
+    "0%{opacity:1;filter:saturate(.7);outline:2px solid transparent;outline-offset:7px}",
+    "58%{opacity:1;filter:none;outline:2px solid rgba(139,92,246,.58);outline-offset:2px}",
+    "100%{opacity:1;filter:none;outline:2px solid transparent;outline-offset:0}",
+    "}",
+    "@keyframes rnd-agent-container-reveal{0%{opacity:0}100%{opacity:1}}",
+    "[data-rnd-agent-staged]{opacity:0!important;visibility:hidden!important}",
+    "[data-rnd-agent-container-reveal]{animation:rnd-agent-container-reveal 520ms cubic-bezier(.22,1,.36,1) both}",
+    "[data-rnd-agent-reveal]{animation:rnd-agent-node-reveal 620ms cubic-bezier(.22,1,.36,1) backwards;",
+    "animation-delay:var(--rnd-agent-delay,0ms);will-change:opacity,filter}",
+    "@media(prefers-reduced-motion:reduce){[data-rnd-agent-reveal],[data-rnd-agent-container-reveal]{animation:none!important}}"
+  ].join("");
+  document.head.appendChild(agentStyle);
+
+  let canvasDisplayScale = 1;
+  let scaledSelect = null;
+  let scaledSelectMenu = null;
+  let scaledSelectOptions = [];
+  let scaledSelectIndex = -1;
+  let scaledSelectSequence = 0;
+  let scaledSelectAria = null;
+  let scaledSelectTypeahead = "";
+  let scaledSelectTypeaheadTimer = 0;
+  const scaledSelectStyle = document.createElement("style");
+  scaledSelectStyle.textContent = [
+    "[data-rnd-canvas-select-menu]{box-sizing:border-box;overflow:auto;padding:4px;position:fixed;z-index:2147483647}",
+    "[data-rnd-canvas-select-option],[data-rnd-canvas-select-group]{box-sizing:border-box;font:inherit;line-height:1.35}",
+    "[data-rnd-canvas-select-option]{align-items:center;border-radius:4px;cursor:default;display:flex;gap:10px;min-height:1.9em;padding:.32em .55em}",
+    "[data-rnd-canvas-select-option]::after{content:'';flex:none;margin-left:auto;width:.85em}",
+    "[data-rnd-canvas-select-option][aria-selected=true]::after{content:'\u2713'}",
+    "[data-rnd-canvas-select-option][data-active]{background:color-mix(in srgb,currentColor 12%,transparent);outline:1px solid color-mix(in srgb,currentColor 22%,transparent);outline-offset:-1px}",
+    "[data-rnd-canvas-select-option][aria-disabled=true]{cursor:not-allowed;opacity:.45}",
+    "[data-rnd-canvas-select-group]{font-size:.82em;font-weight:600;opacity:.62;padding:.55em .65em .24em}",
+    "@media(forced-colors:active){[data-rnd-canvas-select-menu]{border:1px solid CanvasText!important}[data-rnd-canvas-select-option][data-active]{outline:2px solid Highlight}}"
+  ].join("");
+  document.head.appendChild(scaledSelectStyle);
+
+  function restoresScaledSelectAria() {
+    if (!scaledSelect || !scaledSelectAria) return;
+    for (const name of ["aria-expanded", "aria-controls"]) {
+      const value = scaledSelectAria[name];
+      if (value === null) scaledSelect.removeAttribute(name);
+      else scaledSelect.setAttribute(name, value);
+    }
+  }
+
+  function closeScaledSelect(restoreFocus) {
+    clearTimeout(scaledSelectTypeaheadTimer);
+    scaledSelectTypeaheadTimer = 0;
+    scaledSelectTypeahead = "";
+    restoresScaledSelectAria();
+    const select = scaledSelect;
+    scaledSelectMenu?.remove();
+    scaledSelect = null;
+    scaledSelectMenu = null;
+    scaledSelectOptions = [];
+    scaledSelectIndex = -1;
+    scaledSelectAria = null;
+    if (restoreFocus && select?.isConnected) select.focus({ preventScroll: true });
+  }
+
+  function scaledSelectIsEligible(select) {
+    return (canvasMode === "preview" && canvasDisplayScale > 0 && canvasDisplayScale < 0.999)
+      && !select.disabled
+      && !select.multiple
+      && select.size <= 1;
+  }
+
+  function scaledSelectLabel(select) {
+    const labelledBy = select.getAttribute("aria-labelledby");
+    if (labelledBy) {
+      const label = labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.textContent || "").join(" ").trim();
+      if (label) return label;
+    }
+    return select.getAttribute("aria-label")
+      || select.labels?.[0]?.textContent?.trim()
+      || select.name
+      || "Options";
+  }
+
+  function updateScaledSelectHighlight(index, scroll) {
+    if (!scaledSelectMenu || !scaledSelectOptions.length) return;
+    const bounded = Math.max(0, Math.min(scaledSelectOptions.length - 1, index));
+    const fallback = scaledSelectOptions.findIndex((entry, entryIndex) => entryIndex >= bounded && !entry.option.disabled && !entry.groupDisabled);
+    const reverseFallback = scaledSelectOptions.findLastIndex((entry, entryIndex) => entryIndex <= bounded && !entry.option.disabled && !entry.groupDisabled);
+    scaledSelectIndex = fallback >= 0 ? fallback : reverseFallback;
+    scaledSelectOptions.forEach((entry, entryIndex) => {
+      entry.element.toggleAttribute("data-active", entryIndex === scaledSelectIndex);
+    });
+    const active = scaledSelectOptions[scaledSelectIndex]?.element;
+    if (!active) return;
+    scaledSelectMenu.setAttribute("aria-activedescendant", active.id);
+    if (scroll) {
+      const optionTop = active.offsetTop;
+      const optionBottom = optionTop + active.offsetHeight;
+      if (optionTop < scaledSelectMenu.scrollTop) scaledSelectMenu.scrollTop = optionTop;
+      else if (optionBottom > scaledSelectMenu.scrollTop + scaledSelectMenu.clientHeight) {
+        scaledSelectMenu.scrollTop = optionBottom - scaledSelectMenu.clientHeight;
+      }
+    }
+  }
+
+  function moveScaledSelectHighlight(direction) {
+    if (!scaledSelectOptions.length) return;
+    let index = scaledSelectIndex;
+    do {
+      index = (index + direction + scaledSelectOptions.length) % scaledSelectOptions.length;
+      const entry = scaledSelectOptions[index];
+      if (!entry.option.disabled && !entry.groupDisabled) {
+        updateScaledSelectHighlight(index, true);
+        return;
+      }
+    } while (index !== scaledSelectIndex);
+  }
+
+  function chooseScaledSelect(index) {
+    const entry = scaledSelectOptions[index];
+    const select = scaledSelect;
+    if (!entry || !select || entry.option.disabled || entry.groupDisabled) return;
+    const previousValue = select.value;
+    entry.option.selected = true;
+    closeScaledSelect(true);
+    if (select.value === previousValue) return;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function positionScaledSelectMenu(select, menu) {
+    const rect = select.getBoundingClientRect();
+    const viewportWidth = document.documentElement.clientWidth || innerWidth;
+    const viewportHeight = document.documentElement.clientHeight || innerHeight;
+    const edge = 8;
+    const gap = 4;
+    const width = Math.min(Math.max(rect.width, 160), Math.max(1, viewportWidth - edge * 2));
+    const availableBelow = Math.max(0, viewportHeight - rect.bottom - gap - edge);
+    const availableAbove = Math.max(0, rect.top - gap - edge);
+    const maxHeight = Math.max(72, Math.min(280, Math.max(availableBelow, availableAbove)));
+    menu.style.width = width + "px";
+    menu.style.maxHeight = maxHeight + "px";
+    const measuredHeight = Math.min(menu.scrollHeight, maxHeight);
+    const top = availableBelow >= Math.min(measuredHeight, 120) || availableBelow >= availableAbove
+      ? Math.min(rect.bottom + gap, viewportHeight - measuredHeight - edge)
+      : Math.max(edge, rect.top - measuredHeight - gap);
+    menu.style.left = Math.max(edge, Math.min(rect.left, viewportWidth - width - edge)) + "px";
+    menu.style.top = Math.max(edge, top) + "px";
+  }
+
+  function openScaledSelect(select) {
+    if (!scaledSelectIsEligible(select)) return false;
+    if (scaledSelect === select && scaledSelectMenu) return true;
+    closeScaledSelect(false);
+    const computed = getComputedStyle(select);
+    const menu = document.createElement("div");
+    const menuId = "rnd-canvas-select-" + (++scaledSelectSequence);
+    menu.id = menuId;
+    menu.tabIndex = -1;
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", scaledSelectLabel(select));
+    menu.setAttribute("data-rnd-canvas-select-menu", "");
+    menu.style.backgroundColor = computed.backgroundColor === "rgba(0, 0, 0, 0)" || computed.backgroundColor === "transparent"
+      ? "Canvas"
+      : computed.backgroundColor;
+    menu.style.border = computed.borderStyle === "none" ? "1px solid color-mix(in srgb,currentColor 22%,transparent)" : computed.border;
+    menu.style.borderRadius = computed.borderRadius || "6px";
+    menu.style.boxShadow = "0 12px 30px rgba(15,23,42,.2),0 2px 8px rgba(15,23,42,.12)";
+    menu.style.color = computed.color;
+    menu.style.colorScheme = computed.colorScheme;
+    menu.style.font = computed.font;
+    scaledSelectOptions = [];
+
+    const appendOption = (option, groupDisabled) => {
+      const element = document.createElement("div");
+      const index = scaledSelectOptions.length;
+      element.id = menuId + "-option-" + index;
+      element.setAttribute("role", "option");
+      element.setAttribute("aria-disabled", String(option.disabled || groupDisabled));
+      element.setAttribute("aria-selected", String(option.selected));
+      element.setAttribute("data-rnd-canvas-select-option", "");
+      element.textContent = option.label || option.textContent || "";
+      element.addEventListener("pointerdown", (event) => event.preventDefault());
+      element.addEventListener("pointermove", () => {
+        if (!option.disabled && !groupDisabled) updateScaledSelectHighlight(index, false);
+      });
+      element.addEventListener("click", () => chooseScaledSelect(index));
+      menu.appendChild(element);
+      scaledSelectOptions.push({ element, groupDisabled, option });
+    };
+
+    for (const child of select.children) {
+      if (child instanceof HTMLOptionElement) {
+        appendOption(child, false);
+      } else if (child instanceof HTMLOptGroupElement) {
+        const label = document.createElement("div");
+        label.setAttribute("data-rnd-canvas-select-group", "");
+        label.textContent = child.label;
+        menu.appendChild(label);
+        for (const option of child.children) {
+          if (option instanceof HTMLOptionElement) appendOption(option, child.disabled);
+        }
+      }
+    }
+    if (!scaledSelectOptions.length) return false;
+
+    scaledSelect = select;
+    scaledSelectMenu = menu;
+    scaledSelectAria = {
+      "aria-controls": select.getAttribute("aria-controls"),
+      "aria-expanded": select.getAttribute("aria-expanded")
+    };
+    select.setAttribute("aria-controls", menuId);
+    select.setAttribute("aria-expanded", "true");
+    document.body.appendChild(menu);
+    positionScaledSelectMenu(select, menu);
+    const selectedIndex = scaledSelectOptions.findIndex((entry) => entry.option.selected && !entry.option.disabled && !entry.groupDisabled);
+    updateScaledSelectHighlight(selectedIndex >= 0 ? selectedIndex : 0, true);
+    menu.focus({ preventScroll: true });
+    return true;
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (scaledSelectMenu?.contains(event.target)) return;
+    const select = event.target instanceof Element ? event.target.closest("select") : null;
+    if (select && openScaledSelect(select)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (scaledSelectMenu) closeScaledSelect(false);
+  }, true);
+
+  document.addEventListener("click", (event) => {
+    const select = event.target instanceof Element ? event.target.closest("select") : null;
+    if (!select || !scaledSelectIsEligible(select)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openScaledSelect(select);
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (scaledSelectMenu) {
+      if (event.key === "Escape" || event.key === "Tab") {
+        closeScaledSelect(true);
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        moveScaledSelectHighlight(event.key === "ArrowDown" ? 1 : -1);
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        updateScaledSelectHighlight(event.key === "Home" ? 0 : scaledSelectOptions.length - 1, true);
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        chooseScaledSelect(scaledSelectIndex);
+      } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        scaledSelectTypeahead += event.key.toLocaleLowerCase();
+        clearTimeout(scaledSelectTypeaheadTimer);
+        scaledSelectTypeaheadTimer = setTimeout(() => { scaledSelectTypeahead = ""; }, 600);
+        const match = scaledSelectOptions.findIndex((entry) => !entry.option.disabled
+          && !entry.groupDisabled
+          && (entry.option.label || entry.option.textContent || "").trim().toLocaleLowerCase().startsWith(scaledSelectTypeahead));
+        if (match >= 0) updateScaledSelectHighlight(match, true);
+      }
+      return;
+    }
+    const select = event.target instanceof HTMLSelectElement ? event.target : null;
+    if (!select || !scaledSelectIsEligible(select)) return;
+    const opensPicker = event.key === "Enter"
+      || event.key === " "
+      || (event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp"));
+    if (!opensPicker) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openScaledSelect(select);
+  }, true);
+
+  addEventListener("resize", () => closeScaledSelect(false));
+  addEventListener("hashchange", () => closeScaledSelect(false));
+  document.addEventListener("reset", () => closeScaledSelect(false), true);
+  document.addEventListener("scroll", (event) => {
+    if (scaledSelectMenu?.contains(event.target)) return;
+    closeScaledSelect(false);
+  }, true);
+
+
+  let layoutViewportHeight = innerHeight;
+  let expandedViewport = false;
+  let measuringViewport = false;
+  let viewportFrozen = false;
+  const viewportDeclarations = new WeakMap();
+  const viewportStyle = document.createElement("style");
+  document.head.appendChild(viewportStyle);
+  const unrollStyle = document.createElement("style");
+  unrollStyle.textContent = "[data-canvas-unrolled],[data-canvas-unroll-parent]{height:auto!important;max-height:none!important;overflow-y:visible!important}"
+    + "[data-canvas-unrolled]{flex-basis:auto!important}";
+  document.head.appendChild(unrollStyle);
+
+  // Only scrollers at least 40% of the viewport high count as the page's own
+  // scroll area; a dropdown list or a capped table keeps scrolling.
+  function unrollCanvasScrollers() {
+    const minimumHeight = layoutViewportHeight * 0.4;
+    const scrollers = [];
+    for (const element of document.body?.querySelectorAll("*") ?? []) {
+      if (element.clientHeight < minimumHeight || element.scrollHeight <= element.clientHeight + 1) continue;
+      if (!/auto|scroll|overlay/.test(getComputedStyle(element).overflowY)) continue;
+      if (scrollers.some(scroller => scroller.contains(element))) continue;
+      scrollers.push(element);
+    }
+    for (const scroller of scrollers) {
+      scroller.setAttribute("data-canvas-unrolled", "");
+      for (let parent = scroller.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        parent.setAttribute("data-canvas-unroll-parent", "");
+      }
+    }
+  }
+
+  function clearUnrolledScrollers() {
+    for (const element of document.querySelectorAll("[data-canvas-unrolled],[data-canvas-unroll-parent]")) {
+      element.removeAttribute("data-canvas-unrolled");
+      element.removeAttribute("data-canvas-unroll-parent");
+    }
+  }
+
+  // Element edits find the selection in the source by its markup, which never has these.
+  function authoredHtmlOf(element) {
+    return element.outerHTML.replace(/ data-canvas-unroll(?:ed|-parent)=""/g, "");
+  }
+
+  function isUnrolledScroller(element) {
+    return element.hasAttribute("data-canvas-unrolled") || element.hasAttribute("data-canvas-unroll-parent");
+  }
+
+  // Content-box chrome would overhang the frame by its own padding and border.
+  function chromeInset(owner) {
+    let element = owner;
+    if (!(owner instanceof Element)) {
+      try { element = document.querySelector(owner.selectorText); } catch { element = null; }
+    }
+    if (!element) return 0;
+    const computed = getComputedStyle(element);
+    if (computed.boxSizing === "border-box") return 0;
+    return ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
+      .reduce((sum, key) => sum + (parseFloat(computed[key]) || 0), 0);
+  }
+
+  function stabilizeViewportDeclaration(style, owner) {
+    let originals = viewportDeclarations.get(style);
+    if (!originals) { originals = new Map(); viewportDeclarations.set(style, originals); }
+    const chrome = !measuringViewport && /^(sticky|fixed)$/.test(style.getPropertyValue("position").trim());
+    for (const name of Array.from(style)) {
+      const current = style.getPropertyValue(name);
+      const prior = originals.get(name);
+      const source = prior && current === prior.applied ? prior.source : current;
+      const priority = style.getPropertyPriority(name);
+      const spansFrame = chrome && /^(min-|max-)?(height|block-size)$/.test(name);
+      let inset;
+      // Leave quoted strings, URLs, comments and identifiers untouched.
+      const value = expandedViewport ? source.replace(
+        /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)]*\)|\/\*[\s\S]*?\*\/|(-?(?:\d*\.\d+|\d+))(dvh|svh|lvh|vh|vmin|vmax)\b/gi,
+        (token, amount, unit, offset) => {
+          if (amount === undefined || /[\w-]/.test(source[offset - 1] || "")) return token;
+          if (spansFrame && Number(amount) >= 100 && /h$/i.test(unit)) {
+            inset ??= chromeInset(owner);
+            return inset ? "calc(" + token + " - " + inset + "px)" : token;
+          }
+          const basis = unit.toLowerCase() === "vmin" ? Math.min(innerWidth, layoutViewportHeight)
+            : unit.toLowerCase() === "vmax" ? Math.max(innerWidth, layoutViewportHeight) : layoutViewportHeight;
+          return String(Number(amount) * basis / 100) + "px";
+        }) : source;
+      if (value !== current) style.setProperty(name, value, priority);
+      if (value !== source) originals.set(name, { source, applied: style.getPropertyValue(name) });
+      else originals.delete(name);
+    }
+  }
+
+  // Every measurement runs this twice, and a utility-class sheet holds thousands of rules
+  // of which a handful mention the viewport. Only those, and the ones currently rewritten,
+  // can change, so each sheet is scanned once and rescanned when its rule list changes.
+  const viewportUnit = /\d(?:dvh|svh|lvh|vh|vmin|vmax)\b/i;
+  const viewportRules = new WeakMap();
+
+  function dependsOnViewport(style) {
+    return Boolean(viewportDeclarations.get(style)?.size) || viewportUnit.test(style.cssText);
+  }
+
+  function viewportRulesOf(sheet) {
+    const rules = sheet.cssRules;
+    const known = viewportRules.get(sheet);
+    if (known && known.count === rules.length) return known.rules;
+    const found = [];
+    const visit = list => {
+      for (const rule of list) {
+        if (rule.style && dependsOnViewport(rule.style)) found.push(rule);
+        if (rule.cssRules) visit(rule.cssRules);
+      }
+    };
+    visit(rules);
+    viewportRules.set(sheet, { count: rules.length, rules: found });
+    return found;
+  }
+
+  function stabilizeCanvasViewport() {
+    for (const sheet of document.styleSheets) {
+      if (sheet === viewportStyle.sheet) continue;
+      try {
+        for (const rule of viewportRulesOf(sheet)) stabilizeViewportDeclaration(rule.style, rule);
+      } catch { /* Cross-origin font sheets are not editable. */ }
+    }
+    for (const element of document.querySelectorAll("[style]")) {
+      if (dependsOnViewport(element.style)) stabilizeViewportDeclaration(element.style, element);
+    }
+    const css = expandedViewport && measuringViewport ? "html[data-canvas-expanded]{height:" + layoutViewportHeight + "px!important}" : "";
+    const sheet = viewportStyle.sheet;
+    if (sheet.cssRules.length) sheet.deleteRule(0);
+    if (css) sheet.insertRule(css);
+    viewportFrozen = expandedViewport;
+  }
+
+  function setCanvasViewport(expanded, height) {
+    if (Number.isFinite(height) && height > 0) layoutViewportHeight = height;
+    expandedViewport = expanded;
+    if (!expanded) clearUnrolledScrollers();
+  }
+
+  function measureCanvasContentHeight() {
+    const root = document.documentElement;
+    const body = document.body;
+    if (!expandedViewport) {
+      if (viewportFrozen) stabilizeCanvasViewport();
+      return Math.max(root.scrollHeight, root.offsetHeight, body.scrollHeight, body.offsetHeight);
+    }
+    // Measure with frame-spanning chrome also held at the authored viewport,
+    // so a full-height sidebar never becomes the height it is measured by.
+    measuringViewport = true;
+    try {
+      stabilizeCanvasViewport();
+      unrollCanvasScrollers();
+      return Math.ceil(Math.max(layoutViewportHeight, body.scrollHeight, body.offsetHeight));
+    } finally {
+      measuringViewport = false;
+      stabilizeCanvasViewport();
+    }
+  }
+
+
+  let snapshotTimer = 0;
+  let canvasPainted = false;
+  // Only a load, a patch or a new measurement makes a new copy worth taking; a carousel
+  // or a clock changing the page on its own does not.
+  let snapshotDirty = true;
+  let lastSnapshotHtml = "";
+
+  // Once every React root has rendered, the live page can replace the stored copy.
+  function reportCanvasPainted() {
+    if (canvasPainted) return;
+    const roots = document.querySelectorAll("[data-dpai-react-root]");
+    if (!document.body?.firstElementChild || Array.from(roots).some(root => !root.firstElementChild)) return;
+    canvasPainted = true;
+    parent.postMessage({ channel: "rnd-dom-canvas-v1", type: "canvas.painted" }, "*");
+  }
+
+  function serializeCanvasSnapshot() {
+    const live = document.documentElement;
+    const copy = live.cloneNode(true);
+    const liveElements = live.querySelectorAll("*");
+    const copyElements = copy.querySelectorAll("*");
+    for (let index = 0; index < liveElements.length; index++) {
+      const element = liveElements[index];
+      const target = copyElements[index];
+      if (element instanceof HTMLStyleElement && element.sheet) {
+        try { target.textContent = Array.from(element.sheet.cssRules, rule => rule.cssText).join("\n"); } catch { /* Keep the authored text. */ }
+      }
+      if (element.shadowRoot) {
+        const template = document.createElement("template");
+        template.setAttribute("shadowrootmode", "open");
+        template.innerHTML = element.shadowRoot.innerHTML;
+        target.prepend(template);
+      }
+    }
+    // An open scaled-select menu is transient UI, not part of the page.
+    for (const element of copy.querySelectorAll("script,noscript,iframe,object,embed,[data-rnd-canvas-select-menu]")) element.remove();
+    return "<!doctype html>" + copy.outerHTML;
+  }
+
+  function markCanvasSnapshotDirty() {
+    snapshotDirty = true;
+  }
+
+  function sendCanvasSnapshot() {
+    snapshotTimer = 0;
+    // A frame the canvas never measured, such as a detached preview, has nothing to store.
+    if (!lastContentHeight || !contentMeasurementKey) return;
+    // An agent reveal hides nodes while it animates; wait until it has finished.
+    if (document.querySelector("[data-rnd-agent-staged],[data-rnd-agent-reveal],[data-rnd-agent-container-reveal]")) {
+      scheduleCanvasSnapshot();
+      return;
+    }
+    snapshotDirty = false;
+    let html;
+    try { html = serializeCanvasSnapshot(); } catch { return; }
+    if (html.length > 1500000 || html === lastSnapshotHtml) return;
+    lastSnapshotHtml = html;
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "canvas.snapshot",
+      expanded: expandedViewport,
+      height: lastContentHeight,
+      html,
+      measurementKey: contentMeasurementKey,
+      viewportWidth: window.innerWidth
+    }, "*");
+  }
+
+  // While a copy is due, every measurement re-arms the timer, so it is taken once the
+  // page has settled.
+  function scheduleCanvasSnapshot() {
+    if (!snapshotDirty) return;
+    clearTimeout(snapshotTimer);
+    snapshotTimer = setTimeout(sendCanvasSnapshot, 400);
+  }
+
+
+  function clearAgentReveal() {
+    clearTimeout(agentRevealTimer);
+    agentRevealTimer = 0;
+    for (const timer of agentFollowTimers) clearTimeout(timer);
+    agentFollowTimers = [];
+    agentStagedTargets = [];
+    agentStagedContainers = new Set();
+    for (const node of document.querySelectorAll("[data-rnd-agent-reveal],[data-rnd-agent-staged],[data-rnd-agent-container-reveal]")) {
+      node.removeAttribute("data-rnd-agent-reveal");
+      node.removeAttribute("data-rnd-agent-staged");
+      node.removeAttribute("data-rnd-agent-container-reveal");
+      node.style.removeProperty("--rnd-agent-delay");
+    }
+  }
+
+  function postFollowPending(pending) {
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "agent.follow-pending",
+      pending
+    }, "*");
+  }
+
+  function markUserNavigation() {
+    lastUserNavigationAt = Date.now();
+  }
+
+  function followLatestAgentTarget(force, targetIndex) {
+    if (!latestAgentTargets.length) {
+      postFollowPending(false);
+      return;
+    }
+    if (!force && (canvasMode === "pick" || Date.now() - lastUserNavigationAt < userFollowPauseMs)) {
+      postFollowPending(true);
+      return;
+    }
+    const indexedTarget = Number.isInteger(targetIndex)
+      ? latestAgentTargets[targetIndex]
+      : null;
+    const target = indexedTarget || (force
+      ? latestAgentTargets.find((node) => {
+          const rect = node.getBoundingClientRect();
+          return rect.top < 0 || rect.bottom > innerHeight;
+        }) || latestAgentTargets[0]
+      : latestAgentTargets[0]);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const top = Math.max(0, scrollY + rect.top - (innerHeight - rect.height) / 2);
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scrollTo({
+      behavior: reducedMotion ? "auto" : "smooth",
+      top
+    });
+    postFollowPending(false);
+  }
+
+  function agentRevealTargets(sourceIds) {
+    const page = document.querySelector("[data-prototype-page]:not([hidden])");
+    if (!page) return [];
+    const elementSelector = agentRevealElementSelector;
+    const atomicTargets = (scopes, includeSourceLeaves) => {
+      let targets = scopes.flatMap((scope) => [
+        ...(scope.matches?.(elementSelector) ? [scope] : []),
+        ...scope.querySelectorAll(elementSelector),
+        ...(includeSourceLeaves
+          ? Array.from(scope.querySelectorAll("[data-node-id]"))
+            .filter((node) => !node.matches(elementSelector) && !node.querySelector(elementSelector))
+          : [])
+      ]);
+      return targets
+        .filter((node, index, nodes) => nodes.indexOf(node) === index)
+        .filter((node) => node.getClientRects().length > 0)
+        .filter((node, _index, nodes) => !nodes.some((candidate) => (
+          candidate !== node && candidate.contains(node)
+        )))
+        .sort((left, right) => left.compareDocumentPosition(right) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    };
+    if (sourceIds.length) {
+      const allowed = new Set(sourceIds);
+      const sourceNodes = [page, ...page.querySelectorAll("[data-node-id]")]
+        .filter((node) => allowed.has(node.getAttribute("data-node-id")))
+        .filter((node) => node.getClientRects().length > 0);
+      const targets = atomicTargets(sourceNodes, false);
+      return (targets.length ? targets : sourceNodes)
+        .filter((node) => node.getClientRects().length > 0)
+        .slice(0, 96);
+    }
+    const root = page.querySelector("[data-node-id]") || page.firstElementChild || page;
+    let targets = atomicTargets([root], true);
+    if (targets.length < 2) {
+      let container = root;
+      while (container.children.length === 1 && container.firstElementChild) {
+        container = container.firstElementChild;
+      }
+      targets = Array.from(container.children);
+    }
+    return targets.filter((node) => node.getClientRects().length > 0).slice(0, 96);
+  }
+
+  function expandInsertedRevealTargets(targets) {
+    const roots = targets
+      .filter((node, index, nodes) => node.isConnected && nodes.indexOf(node) === index)
+      .filter((node, _index, nodes) => !nodes.some((candidate) => (
+        candidate !== node && candidate.contains(node)
+      )))
+      .filter((node) => node.getClientRects().length > 0)
+      .slice(0, 96);
+    if (roots.length !== 1) return roots;
+
+    let container = roots[0];
+    while (container) {
+      const children = Array.from(container.children)
+        .filter((node) => node.getClientRects().length > 0);
+      if (children.length > 1) return children.slice(0, 96);
+      if (children.length !== 1) return roots;
+      container = children[0];
+    }
+    return roots;
+  }
+
+  /** Reveal each newly visible node once. A streamed patch (entering) fades its
+   * inserted nodes in after the previous batch, so a page grows one component
+   * at a time instead of jumping by a whole poll interval. */
+  function revealUpdatedNodes(sourceIds, activity, entering) {
+    const preparedTargets = agentStagedTargets.filter((node) => node.isConnected);
+    const localInsertedTargets = expandInsertedRevealTargets(insertedTargets);
+    const candidates = preparedTargets.length
+      ? preparedTargets
+      : activity === "updating"
+        ? localInsertedTargets
+        : sourceIds.length
+          ? agentRevealTargets(sourceIds)
+          : localInsertedTargets;
+    const targets = candidates.filter((node) => {
+      const key = revealKey(node);
+      if (revealedTargets.has(key)) return false;
+      revealedTargets.add(key);
+      return true;
+    });
+    const revealFromBlank = preparedTargets.length > 0;
+    agentStagedTargets = [];
+    insertedTargets = [];
+    // Nothing new: keep the in-flight batch and its follow target intact.
+    if (!targets.length) return;
+    if (entering) {
+      // Descendants arrived with their entering root; a later activity message
+      // must not flash them a second time.
+      for (const node of targets) {
+        for (const child of node.querySelectorAll(agentRevealElementSelector + ",[data-node-id]")) {
+          revealedTargets.add(revealKey(child));
+        }
+      }
+    }
+    const delays = [];
+    const groupStarts = [];
+    let delayCursor = 0;
+    let previousGroup = null;
+    targets.forEach((node, index) => {
+      const group = agentRevealGroup(node);
+      if (index > 0) delayCursor += group === previousGroup ? 160 : 620;
+      delays.push(delayCursor);
+      groupStarts.push(index > 0 && group !== previousGroup);
+      previousGroup = group;
+    });
+    const unboundedLastDelay = delays.at(-1) || 0;
+    if (unboundedLastDelay > maximumAgentRevealDelay) {
+      for (let index = 0; index < delays.length; index += 1) {
+        delays[index] = Math.round(delays[index] * maximumAgentRevealDelay / unboundedLastDelay);
+      }
+    }
+    const now = performance.now();
+    const queued = Math.min(Math.max(0, agentRevealQueueUntil - now), maximumAgentRevealBacklog);
+    const queueOffset = queued > 0 ? queued + 120 : 0;
+    for (let index = 0; index < delays.length; index += 1) delays[index] += queueOffset;
+    agentRevealQueueUntil = now + (delays.at(-1) || 0);
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    latestAgentTargets = targets;
+    void document.documentElement.offsetWidth;
+    targets.forEach((node, index) => {
+      const delay = delays[index] || 0;
+      if (entering && !reducedMotion && typeof node.animate === "function") {
+        // Web Animations survive attribute morphs of later patches.
+        node.animate([
+          { opacity: 0, translate: "0 10px" },
+          { opacity: 1, translate: "0 0" }
+        ], { delay, duration: 420, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards" });
+      }
+      if (!revealFromBlank) {
+        node.style.setProperty("--rnd-agent-delay", String(delay) + "ms");
+        node.setAttribute("data-rnd-agent-reveal", "");
+      }
+      agentFollowTimers.push(setTimeout(() => {
+        if (!node.isConnected) return;
+        if (revealFromBlank) {
+          let revealedContainer = null;
+          for (let ancestor = node.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            if (!agentStagedContainers.has(ancestor) || !ancestor.hasAttribute("data-rnd-agent-staged")) continue;
+            ancestor.removeAttribute("data-rnd-agent-staged");
+            revealedContainer = ancestor;
+          }
+          revealedContainer?.setAttribute("data-rnd-agent-container-reveal", "");
+          node.removeAttribute("data-rnd-agent-staged");
+          node.setAttribute("data-rnd-agent-reveal", "");
+        }
+        const bounds = boundsOf(node);
+        if (!bounds) return;
+        parent.postMessage({
+          channel: "rnd-dom-canvas-v1",
+          type: "agent.reveal-target",
+          bounds,
+          groupStart: groupStarts[index] === true,
+          index,
+          total: targets.length
+        }, "*");
+      }, delay));
+    });
+    clearTimeout(agentRevealTimer);
+    agentRevealTimer = setTimeout(clearAgentReveal, (delays.at(-1) || 0) + 760);
+    requestAnimationFrame(() => followLatestAgentTarget(false));
+  }
+
+  function agentRevealGroup(node) {
+    const page = node.closest("[data-prototype-page]");
+    const root = page?.querySelector("[data-node-id]");
+    let group = node.closest("[data-node-id]");
+    while (group && group !== root) {
+      const parentGroup = group.parentElement?.closest("[data-node-id]");
+      if (!parentGroup || parentGroup === root) return group;
+      group = parentGroup;
+    }
+    return node.closest("section,header,footer,nav") || root || page;
+  }
+
+  function prepareAgentReveal() {
+    // Existing content must remain visible when a revision or frame size changes.
+    // Inserted elements are animated by revealUpdatedNodes, once per stable key.
+  }
+
+  function recordInsertedNode(node) {
+    // Whitespace and text between streamed elements would otherwise mark their
+    // existing container as new and replay the whole section.
+    if (node instanceof Element && !insertedTargets.includes(node)) insertedTargets.push(node);
+  }
+
+  function nodeKey(node) {
+    return node instanceof Element ? node.getAttribute("data-node-id") : null;
+  }
+
+  function sameNodeKind(current, next) {
+    return current.nodeType === next.nodeType
+      && (!(current instanceof Element) || !(next instanceof Element)
+        || current.tagName === next.tagName);
+  }
+
+  function syncAttributes(current, next) {
+    for (const attribute of Array.from(current.attributes)) {
+      if (
+        attribute.name === "data-rnd-agent-reveal"
+        || attribute.name === "data-rnd-agent-staged"
+        || attribute.name === "data-rnd-agent-container-reveal"
+      ) continue;
+      if (!next.hasAttribute(attribute.name)) {
+        current.removeAttribute(attribute.name);
+      }
+    }
+    for (const attribute of Array.from(next.attributes)) {
+      if (current.getAttribute(attribute.name) !== attribute.value) {
+        current.setAttribute(attribute.name, attribute.value);
+      }
+    }
+  }
+
+  function keyedChild(key, after) {
+    let child = after;
+    while (child) {
+      if (nodeKey(child) === key) return child;
+      child = child.nextSibling;
+    }
+    return null;
+  }
+
+  function morphNode(current, next) {
+    if (!sameNodeKind(current, next)) {
+      const replacement = next.cloneNode(true);
+      current.replaceWith(replacement);
+      recordInsertedNode(replacement);
+      return;
+    }
+    if (!(current instanceof Element) || !(next instanceof Element)) {
+      if (current.nodeValue !== next.nodeValue) {
+        current.nodeValue = next.nodeValue;
+      }
+      return;
+    }
+
+    syncAttributes(current, next);
+    // react-jsx@1: React owns this subtree; the re-run project script re-renders it.
+    if (current.hasAttribute("data-dpai-react-root")) return;
+    let cursor = current.firstChild;
+    for (const nextChild of Array.from(next.childNodes)) {
+      const key = nodeKey(nextChild);
+      let target = key ? keyedChild(key, cursor) : cursor;
+      if (target && !sameNodeKind(target, nextChild)) target = null;
+      if (!target) {
+        target = nextChild.cloneNode(true);
+        current.insertBefore(target, cursor);
+        recordInsertedNode(target);
+      } else {
+        if (target !== cursor) current.insertBefore(target, cursor);
+        morphNode(target, nextChild);
+      }
+      cursor = target.nextSibling;
+    }
+    while (cursor) {
+      const next = cursor.nextSibling;
+      cursor.remove();
+      cursor = next;
+    }
+  }
+
+  function revealKey(node) {
+    const pageId = node.closest('[data-prototype-page]')?.getAttribute('data-page-id') || '';
+    return pageId + ':' + (node.getAttribute('data-node-id') || pathOf(node));
+  }
+
+  function rejectDocumentPatch(revision, reason, patchId) {
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "document.patch-rejected",
+      revision,
+      patchId,
+      reason
+    }, "*");
+  }
+
+  function runProjectScript(source) {
+    projectScriptController?.abort();
+    const controller = new AbortController();
+    projectScriptController = controller;
+    const nativeAddEventListener = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function(type, listener, options) {
+      if (options && typeof options === "object") {
+        const signal = options.signal && typeof AbortSignal.any === "function"
+          ? AbortSignal.any([options.signal, controller.signal])
+          : options.signal || controller.signal;
+        return nativeAddEventListener.call(this, type, listener, { ...options, signal });
+      }
+      return nativeAddEventListener.call(this, type, listener, {
+        capture: options === true,
+        signal: controller.signal
+      });
+    };
+    let stage = "compile";
+    const started = performance.now();
+    try {
+      const execute = new Function(source);
+      stage = "execute";
+      execute.call(globalThis);
+    } catch (error) {
+      console.error("[dpai-canvas] Canvas project script failed", {
+        event: "project_script.failed", stage,
+        time: new Date().toISOString(),
+        sourceLength: source.length,
+        lineCount: source.split(String.fromCharCode(10)).length,
+        durationMs: Math.round(performance.now() - started),
+        category: error instanceof SyntaxError ? "syntax" : "runtime"
+      });
+    } finally {
+      EventTarget.prototype.addEventListener = nativeAddEventListener;
+    }
+  }
+
+  globalThis.__rndRunProjectScript = runProjectScript;
+
+  function patchDocument(html, revision, patchId) {
+    if (patchId && patchId === lastPatchId) {
+      parent.postMessage({ channel: 'rnd-dom-canvas-v1', type: 'document.patched', revision, patchId }, '*');
+      return;
+    }
+    if (typeof html !== "string" || html.length > 8000000) {
+      rejectDocumentPatch(revision, "invalid-document", patchId);
+      return;
+    }
+    closeScaledSelect(false);
+    const nextDocument = new DOMParser().parseFromString(html, "text/html");
+    insertedTargets = [];
+    const currentRuntime = document.querySelector("[data-rnd-canvas-runtime]");
+    const nextRuntime = nextDocument.querySelector("[data-rnd-canvas-runtime]");
+    if (!currentRuntime || !nextRuntime || currentRuntime.textContent !== nextRuntime.textContent) {
+      rejectDocumentPatch(revision, "runtime-script-changed", patchId);
+      return;
+    }
+    const currentProjectScript = document.querySelector("[data-rnd-project-script]");
+    const nextProjectScript = nextDocument.querySelector("[data-rnd-project-script]");
+    if (!currentProjectScript || !nextProjectScript) {
+      rejectDocumentPatch(revision, "project-script-missing", patchId);
+      return;
+    }
+    const projectScriptChanged = currentProjectScript.textContent !== nextProjectScript.textContent;
+
+    const activePageId = document.querySelector("[data-prototype-page]:not([hidden])")
+      ?.getAttribute("data-page-id");
+    const currentStyle = document.head.querySelector("style");
+    const nextStyle = nextDocument.head.querySelector("style");
+    if (!currentStyle || !nextStyle) {
+      rejectDocumentPatch(revision, "project-style-missing", patchId);
+      return;
+    }
+    currentStyle.textContent = nextStyle.textContent;
+    // react-jsx@1 font stylesheets are <link>s in head; add ones a patch introduces.
+    for (const link of Array.from(nextDocument.head.querySelectorAll('link[rel="stylesheet"]'))) {
+      const href = link.getAttribute("href");
+      if (href && !document.head.querySelector('link[rel="stylesheet"][href="' + CSS.escape(href) + '"]')) {
+        document.head.insertBefore(link.cloneNode(true), currentStyle);
+      }
+    }
+    document.title = nextDocument.title;
+    document.documentElement.lang = nextDocument.documentElement.lang;
+
+    const nextPages = Array.from(nextDocument.querySelectorAll("[data-prototype-page]"));
+    const nextPageIds = new Set(nextPages.map((page) => page.getAttribute("data-page-id")));
+    for (const page of Array.from(document.querySelectorAll("[data-prototype-page]"))) {
+      if (!nextPageIds.has(page.getAttribute("data-page-id"))) page.remove();
+    }
+    for (const nextPage of nextPages) {
+      const pageId = nextPage.getAttribute("data-page-id");
+      const currentPage = Array.from(document.querySelectorAll("[data-prototype-page]"))
+        .find((page) => page.getAttribute("data-page-id") === pageId);
+      if (currentPage) morphNode(currentPage, nextPage);
+      else document.body.insertBefore(nextPage.cloneNode(true), currentRuntime);
+    }
+
+    const pages = Array.from(document.querySelectorAll("[data-prototype-page]"));
+    const active = pages.find((page) => page.getAttribute("data-page-id") === activePageId)
+      || pages[0];
+    for (const page of pages) page.hidden = page !== active;
+    if (projectScriptChanged) {
+      currentProjectScript.textContent = nextProjectScript.textContent;
+      runProjectScript(nextProjectScript.textContent || "");
+    }
+    if (agentActivity === "creating" || agentActivity === "updating") {
+      revealUpdatedNodes([], "updating", true);
+    }
+    markCanvasSnapshotDirty();
+    scheduleRects();
+    scheduleContentSize();
+    lastPatchId = patchId;
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "document.patched",
+      patchId,
+      revision
+    }, "*");
+  }
+
+  function canvasNode(event) {
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+    const source = path.find((entry) => entry instanceof Element) || event.target;
+    if (!(source instanceof Element)) return null;
+    const selector = "p,h1,h2,h3,h4,h5,h6,span,a,button,label,input,textarea,select,img,li,dt,dd,th,td,section,article,nav,aside,header,footer,form,div";
+    return source.closest(selector) || source;
+  }
+
+  function pathOf(node) {
+    const parts = [];
+    while (node && node.nodeType === 1 && node !== document.documentElement) {
+      const tag = node.tagName.toLowerCase();
+      const parent = node.parentElement;
+      if (!parent) {
+        parts.unshift(tag);
+        break;
+      }
+      let index = 1;
+      for (let child = 0; child < parent.children.length; child += 1) {
+        if (parent.children[child] === node) break;
+        if (parent.children[child].tagName === node.tagName) index += 1;
+      }
+      parts.unshift(tag + ":nth-of-type(" + index + ")");
+      node = parent;
+    }
+    return parts.join(">");
+  }
+
+  function sourceIdOf(node) {
+    return node.closest("[data-node-id]")?.getAttribute("data-node-id") || null;
+  }
+
+  function editableTextOf(target) {
+    const tag = target.tagName.toLowerCase();
+    const allowed = new Set([
+      "a", "button", "dd", "dt", "em", "h1", "h2", "h3", "h4", "h5", "h6",
+      "label", "li", "p", "small", "span", "strong", "td", "th"
+    ]);
+    if (!allowed.has(tag)) return null;
+    const meaningful = (nodes) => nodes.filter((node) => (
+      node.nodeType === Node.TEXT_NODE && (node.nodeValue || "").trim()
+    ));
+    const direct = meaningful(Array.from(target.childNodes));
+    let textNode = direct.length === 1 ? direct[0] : null;
+    if (!textNode && direct.length === 0 && ["a", "button", "label"].includes(tag)) {
+      const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+      const candidates = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const owner = node.parentElement;
+        if (!(node.nodeValue || "").trim() || !owner) continue;
+        if (owner.closest('[aria-hidden="true"],iconify-icon,svg')) continue;
+        candidates.push(node);
+      }
+      if (candidates.length === 1) textNode = candidates[0];
+    }
+    if (!textNode) return null;
+    const path = [];
+    let node = textNode;
+    while (node && node !== target) {
+      const parent = node.parentNode;
+      if (!parent) return null;
+      path.unshift(Array.prototype.indexOf.call(parent.childNodes, node));
+      node = parent;
+    }
+    if (node !== target || path.length > 24) return null;
+    const before = (textNode.nodeValue || "").slice(0, 20000);
+    const holder = document.createElement("span");
+    holder.textContent = before;
+    return {
+      before,
+      html: holder.innerHTML.slice(0, 40000),
+      path,
+      value: before.trim()
+    };
+  }
+
+  function htmlOccurrenceOf(target, html) {
+    const scope = target.closest('[data-prototype-page]') || document;
+    const candidates = scope.querySelectorAll(target.tagName.toLowerCase());
+    let occurrence = 0;
+    for (const candidate of candidates) {
+      if (authoredHtmlOf(candidate) !== html) continue;
+      if (candidate === target) return occurrence;
+      occurrence += 1;
+    }
+    return 0;
+  }
+
+  function previewElementText(data) {
+    if (typeof data.path !== "string" || typeof data.text !== "string" || data.text.length > 20000) return;
+    if (!Array.isArray(data.textNodePath) || data.textNodePath.length > 24) return;
+    let node = resolve(data.path);
+    if (!node) return;
+    for (const index of data.textNodePath) {
+      if (!Number.isInteger(index) || index < 0 || index >= node.childNodes.length) return;
+      node = node.childNodes[index];
+    }
+    if (node.nodeType !== Node.TEXT_NODE) return;
+    node.nodeValue = data.text;
+    scheduleRects();
+    scheduleContentSize();
+  }
+
+  function boundsOf(node) {
+    const rect = node.getBoundingClientRect();
+    if (!rect.width && !rect.height) return null;
+    return {
+      x: Math.round(rect.x),
+      y: Math.round(rect.y),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    };
+  }
+
+  function resolve(path) {
+    try {
+      return document.querySelector(path.split(">").join(" > "));
+    } catch {
+      return null;
+    }
+  }
+
+  function sendRects() {
+    if (!trackedPaths.length) return;
+    const rects = {};
+    for (const path of trackedPaths) {
+      const target = resolve(path);
+      rects[path] = target ? boundsOf(target) : null;
+    }
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "node.rects",
+      rects
+    }, "*");
+  }
+
+  function scheduleRects() {
+    if (rectFrame || !trackedPaths.length) return;
+    rectFrame = requestAnimationFrame(() => {
+      rectFrame = 0;
+      sendRects();
+    });
+  }
+
+  function sendContentSize() {
+    cancelAnimationFrame(contentSizeFrame);
+    clearTimeout(contentSizeTimer);
+    contentSizeFrame = 0;
+    contentSizeTimer = 0;
+    const height = measureCanvasContentHeight();
+    // Temporary inline-style measurements must not schedule another measurement.
+    // All pending mutations are already reflected in the size just measured.
+    contentObserver?.takeRecords();
+    const safeHeight = Math.max(1, Math.min(100000, Math.ceil(height)));
+    reportCanvasPainted();
+    if (safeHeight !== lastContentHeight) markCanvasSnapshotDirty();
+    scheduleCanvasSnapshot();
+    if (safeHeight === lastContentHeight) return;
+    lastContentHeight = safeHeight;
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "canvas.content-size",
+      height: safeHeight,
+      measurementKey: contentMeasurementKey,
+      viewportWidth: window.innerWidth
+    }, "*");
+  }
+
+  function scheduleContentSize() {
+    if (contentSizeFrame) return;
+    contentSizeFrame = requestAnimationFrame(sendContentSize);
+    // A frame outside the board's view gets no animation frames; measure it anyway so it
+    // has its full height before it is panned into view.
+    contentSizeTimer = setTimeout(sendContentSize, 100);
+  }
+
+  function sendHover(target) {
+    if (hoveredNode === target) return;
+    hoveredNode = target;
+    const bounds = target ? boundsOf(target) : null;
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "node.hovered",
+      bounds
+    }, "*");
+  }
+
+  function handleScroll() {
+    selectPointer = null;
+    sendHover(null);
+    scheduleRects();
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "canvas.scrolled"
+    }, "*");
+  }
+
+  document.addEventListener("pointermove", (event) => {
+    if (canvasMode !== "pick") return;
+    sendHover(canvasNode(event));
+  }, true);
+
+  // Capture also sees every descendant's pointerleave; moving between elements
+  // must hand the outline over (pointermove does that) instead of clearing it.
+  document.addEventListener("pointerleave", (event) => {
+    if (!event.relatedTarget) sendHover(null);
+  }, true);
+
+  document.addEventListener("pointerdown", markUserNavigation, true);
+  document.addEventListener("touchstart", markUserNavigation, true);
+  document.addEventListener("keydown", (event) => {
+    if (["ArrowDown", "ArrowUp", "End", "Home", "PageDown", "PageUp", " "].includes(event.key)) {
+      markUserNavigation();
+    }
+  }, true);
+
+  document.addEventListener("pointerdown", (event) => {
+    if (canvasMode !== "pick") return;
+    selectPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }, true);
+
+  document.addEventListener("pointerup", (event) => {
+    if (canvasMode !== "pick" || selectPointer?.id !== event.pointerId) return;
+    const start = selectPointer;
+    selectPointer = null;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) return;
+    const target = canvasNode(event);
+    if (!target) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+    sendHover(null);
+
+    const path = pathOf(target);
+    const sourceId = sourceIdOf(target);
+    const computed = getComputedStyle(target);
+    const page = target.closest("[data-prototype-page]");
+    const editableText = editableTextOf(target);
+    const html = authoredHtmlOf(target).slice(0, 200000);
+    const textValue = (target.textContent || "").slice(0, 20000);
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "node.selected",
+      pageId: page?.getAttribute("data-page-id") || "",
+      node: {
+        editableText: editableText !== null,
+        html,
+        htmlOccurrence: htmlOccurrenceOf(target, html),
+        id: sourceId || path,
+        pageRoot: page?.firstElementChild === target,
+        path,
+        sourceId,
+        tag: target.tagName.toLowerCase(),
+        text: textValue.trim().replace(/\s+/g, " ").slice(0, 120),
+        textBefore: editableText?.before || "",
+        textHtml: editableText?.html || "",
+        textNodePath: editableText?.path || [],
+        textValue: editableText?.value || textValue.trim(),
+        bounds: boundsOf(target),
+        display: computed.display,
+        position: computed.position,
+        // react-jsx@1 pages: the JSX source address and which literal edits it allows.
+        jsxSource: target.getAttribute("data-dpai-src"),
+        jsxCaps: (target.getAttribute("data-dpai-caps") || "").split(" ").filter(Boolean),
+        className: target.getAttribute("class") || ""
+      }
+    }, "*");
+  }, true);
+
+  document.addEventListener("pointercancel", () => {
+    selectPointer = null;
+  }, true);
+
+  document.addEventListener("click", (event) => {
+    const routeLink = event.target instanceof Element
+      ? event.target.closest("a[data-route-link]")
+      : null;
+    if (routeLink) event.preventDefault();
+    if (canvasMode !== "pick") return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+  }, true);
+
+  document.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "canvas.context-menu",
+      clientX: event.clientX,
+      clientY: event.clientY,
+      viewportHeight: window.innerHeight,
+      viewportWidth: window.innerWidth
+    }, "*");
+  }, true);
+
+  // Like a scroll chain: a scroller inside the page takes the wheel first, otherwise the
+  // canvas pans. An expanded frame already shows the whole page, so its document and the
+  // unrolled page scroller never take it; a menu or a capped list still does.
+  function canScrollWithin(target, deltaX, deltaY) {
+    const root = document.scrollingElement;
+    for (let element = target instanceof Element ? target : root; element; element = element.parentElement) {
+      if (expandedViewport && (element === root || element === document.body || isUnrolledScroller(element))) continue;
+      const style = getComputedStyle(element);
+      const overflowY = element === root ? style.overflowY !== "hidden" : /auto|scroll|overlay/.test(style.overflowY);
+      const overflowX = element === root ? style.overflowX !== "hidden" : /auto|scroll|overlay/.test(style.overflowX);
+      if (overflowY && deltaY && (deltaY > 0 ? element.scrollTop + element.clientHeight < element.scrollHeight - 1 : element.scrollTop > 0)) return true;
+      if (overflowX && deltaX && (deltaX > 0 ? element.scrollLeft + element.clientWidth < element.scrollWidth - 1 : element.scrollLeft > 0)) return true;
+    }
+    return false;
+  }
+
+  document.addEventListener("wheel", (event) => {
+    markUserNavigation();
+    if (!(event.ctrlKey || event.metaKey)) {
+      selectPointer = null;
+      sendHover(null);
+      if (canScrollWithin(event.target, event.deltaX, event.deltaY)) return;
+      event.preventDefault();
+      parent.postMessage({
+        channel: "rnd-dom-canvas-v1",
+        type: "canvas.pan",
+        deltaMode: event.deltaMode,
+        deltaX: event.deltaX,
+        deltaY: event.deltaY,
+        shiftKey: event.shiftKey
+      }, "*");
+      return;
+    }
+    event.preventDefault();
+    parent.postMessage({
+      channel: "rnd-dom-canvas-v1",
+      type: "canvas.wheel",
+      clientX: event.clientX,
+      clientY: event.clientY,
+      deltaMode: event.deltaMode,
+      deltaY: event.deltaY
+    }, "*");
+  }, { capture: true, passive: false });
+
+  addEventListener("message", (event) => {
+    if (event.data?.channel !== "rnd-dom-canvas-v1") return;
+    if (event.data?.type === "canvas.mode") {
+      canvasMode = event.data.mode;
+      selectPointer = null;
+      if (canvasMode !== "preview") closeScaledSelect(false);
+      document.documentElement.toggleAttribute("data-canvas-picking", canvasMode === "pick");
+      if (canvasMode === "pick") return;
+      sendHover(null);
+    } else if (event.data?.type === "canvas.expanded") {
+      document.documentElement.toggleAttribute("data-canvas-expanded", event.data.expanded === true);
+      setCanvasViewport(event.data.expanded === true, event.data.viewportHeight);
+      markCanvasSnapshotDirty();
+      scheduleContentSize();
+    } else if (event.data?.type === "canvas.display-scale") {
+      canvasDisplayScale = Number.isFinite(event.data.scale) ? event.data.scale : 1;
+      document.documentElement.toggleAttribute("data-canvas-scaled", canvasDisplayScale < 0.999);
+      if (canvasDisplayScale >= 0.999) closeScaledSelect(false);
+    } else if (event.data?.type === "canvas.measure") {
+      contentMeasurementKey = typeof event.data.measurementKey === "string"
+        ? event.data.measurementKey
+        : "";
+      lastContentHeight = 0;
+      markCanvasSnapshotDirty();
+      scheduleContentSize();
+    } else if (event.data?.type === "agent.prepare-reveal") {
+      requestAnimationFrame(prepareAgentReveal);
+    } else if (event.data?.type === "selection.track") {
+      trackedPaths = Array.isArray(event.data.paths)
+        ? event.data.paths.filter((path) => typeof path === "string").slice(0, 500)
+        : [];
+      scheduleRects();
+    } else if (event.data?.type === "element.preview-text") {
+      previewElementText(event.data);
+    } else if (event.data?.type === "element.preview-class") {
+      // react-jsx@1: live class preview before the JSX source is rewritten.
+      const target = typeof event.data.path === "string" ? resolve(event.data.path) : null;
+      if (target && typeof event.data.className === "string" && event.data.className.length <= 4000) {
+        target.setAttribute("class", event.data.className);
+        scheduleRects();
+      }
+    } else if (event.data?.type === "agent.activity") {
+      const sourceIds = Array.isArray(event.data.sourceIds)
+        ? event.data.sourceIds.filter((id) => typeof id === "string").slice(0, 100)
+        : [];
+      agentActivity = typeof event.data.activity === "string" ? event.data.activity : "idle";
+      if (event.data.activity === "creating" || event.data.activity === "updating") {
+        requestAnimationFrame(() => revealUpdatedNodes(sourceIds, event.data.activity));
+      }
+      else {
+        clearAgentReveal();
+        latestAgentTargets = [];
+        postFollowPending(false);
+      }
+    } else if (event.data?.type === "agent.follow-latest") {
+      followLatestAgentTarget(
+        true,
+        Number.isInteger(event.data.index) ? event.data.index : null
+      );
+    } else if (event.data?.type === "document.patch") {
+      patchDocument(event.data.html, event.data.revision, event.data.patchId);
+    }
+  });
+
+  addEventListener("scroll", handleScroll, true);
+  addEventListener("resize", () => {
+    scheduleRects();
+  });
+  addEventListener("load", () => {
+    scheduleRects();
+    scheduleContentSize();
+  });
+  document.addEventListener("load", scheduleContentSize, true);
+  if (document.fonts) void document.fonts.ready.then(scheduleContentSize);
+
+  if (window.MutationObserver) {
+    contentObserver = new MutationObserver(() => {
+      scheduleRects();
+      scheduleContentSize();
+    });
+    contentObserver.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true
+    });
+  }
+
+  for (const node of agentRevealTargets([])) revealedTargets.add(revealKey(node));
+  scheduleContentSize();
+
+  parent.postMessage({
+    channel: "rnd-dom-canvas-v1",
+    type: "canvas.ready"
+  }, "*");
+})();
+</script>
+<script data-rnd-project-script type="application/json"></script>
+<script data-rnd-project-bootstrap>globalThis.__rndRunProjectScript?.(document.querySelector("[data-rnd-project-script]")?.textContent || "");</script>
+</body>
+</html>

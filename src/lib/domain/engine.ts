@@ -1,0 +1,1469 @@
+import { randomUUID, createHash } from "node:crypto";
+import { commandSchema, type Command } from "./validation";
+import type { State, Actor, Lot } from "./types";
+import {
+  balance,
+  reserved,
+  exact,
+  round,
+  sum,
+  saleDue,
+  receiptFree,
+  remainingQty,
+  priority,
+} from "./finance";
+import { today } from "../formatting";
+import { calculateEstimate } from "@/features/production/estimate";
+import { assert, DomainError } from "./errors";
+import { ownerPolicy } from "@/features/recurring/policy";
+import { postRecurringPayment } from "@/features/recurring/posting";
+import {
+  preserveSchedule,
+  validateSchedule,
+} from "@/features/recurring/change";
+import { ownerSchedules } from "@/features/recurring/owner-schedules";
+import { canChangeStart } from "@/features/recurring/schedule";
+import {
+  ensureDebtLink,
+  syncRecurringDebts,
+} from "@/features/recurring/debt-link";
+import { allocateOffsets } from "./offsets";
+
+export { assert, DomainError } from "./errors";
+function find<T extends { id: string }>(items: T[], id: string) {
+  const item = items.find((x) => x.id === id);
+  assert(item, "Data referensi tidak ditemukan dalam usaha ini.");
+  return item;
+}
+const ownerTypes = new Set([
+  "account",
+  "openingMaterial",
+  "openingStock",
+  "openingReceivable",
+  "pocket",
+  "debt",
+  "debtPayment",
+  "rules",
+  "priority",
+  "period",
+  "reverseCash",
+  "plan",
+  "cancelPlan",
+  "accountPolicy",
+  "recurringImport",
+  "recurringOwnerSchedule",
+  "recurringDebtSync",
+  "debtBalanceSet",
+  "recurringRule",
+  "recurringSettle",
+  "attendance",
+  "recurringPay",
+]);
+const uid = () => randomUUID();
+function checkDate(s: State, date: string) {
+  assert(date <= today(), "Tanggal posting tidak boleh di masa depan.");
+  assert(
+    !s.periods.some((p) => p.date === date && p.status === "locked"),
+    `Periode ${date} dikunci. Pemilik perlu membuka periode dengan alasan.`,
+  );
+}
+function ledger(
+  s: State,
+  source: string,
+  date: string,
+  accountId: string,
+  amount: number,
+  category: string,
+  description: string,
+) {
+  const account = find(s.accounts, accountId);
+  assert(Number.isSafeInteger(amount), "Nominal di luar batas aman.");
+  if (amount < 0) {
+    assert(
+      !account.protected,
+      "Akun terlindungi. Pemilik perlu mengubah kebijakan akun sebelum menggunakan dana.",
+    );
+    assert(
+      balance(s, accountId) + amount >= reserved(s, accountId),
+      "Saldo bebas tidak mencukupi. Lepaskan alokasi pos terlebih dahulu.",
+    );
+  }
+  s.ledger.push({
+    id: uid(),
+    source,
+    date,
+    accountId,
+    amount,
+    category,
+    description,
+  });
+}
+function consumeLotCost(lot: Lot, qty: number) {
+  // Cumulative rounding assigns the final residual to the final unit: total
+  // COGS + losses can never exceed the original exact integer lot cost.
+  const cumulative = round(
+    exact(lot.totalCost)
+      .mul(lot.disposed + qty)
+      .div(lot.qty),
+  );
+  const cost = cumulative - lot.disposedCost;
+  lot.disposed += qty;
+  lot.disposedCost = cumulative;
+  return cost;
+}
+function receive(
+  s: State,
+  source: string,
+  date: string,
+  outletId: string,
+  accountId: string,
+  amount: number,
+  note: string,
+) {
+  find(s.outlets, outletId);
+  ledger(
+    s,
+    source,
+    date,
+    accountId,
+    amount,
+    "receipt",
+    `Setoran · ${find(s.outlets, outletId).name}`,
+  );
+  const receipt = {
+    id: uid(),
+    source,
+    date,
+    outletId,
+    accountId,
+    amount,
+    note,
+  };
+  s.receipts.push(receipt);
+  return receipt;
+}
+function allocate(s: State, receiptId: string, saleId: string, amount: number) {
+  const r = find(s.receipts, receiptId),
+    sale = find(s.sales, saleId);
+  assert(
+    r.outletId === sale.outletId,
+    "Setoran hanya dapat dialokasikan ke tagihan lapak yang sama.",
+  );
+  assert(
+    amount <= receiptFree(s, r.id) && amount <= saleDue(s, sale.id),
+    "Alokasi melebihi setoran bebas atau sisa tagihan.",
+  );
+  s.allocations.push({ id: uid(), receiptId, saleId, amount });
+}
+function allocateOutlet(s: State, outletId: string) {
+  allocateOffsets(s, outletId);
+  for (const r of s.receipts.filter((r) => r.outletId === outletId))
+    for (const sale of s.sales.filter((x) => x.outletId === outletId)) {
+      const amount = Math.min(receiptFree(s, r.id), saleDue(s, sale.id));
+      if (amount > 0) allocate(s, r.id, sale.id, amount);
+    }
+}
+function realize(
+  s: State,
+  id: string | undefined,
+  source: string,
+  amount: number,
+  debtId?: string,
+) {
+  if (!id) return;
+  const p = find(s.plans, id);
+  assert(
+    !p.recurringRuleId,
+    "Rencana ini terhubung ke tanggungan rutin. Gunakan pembayaran tanggungan agar kebutuhan yang sama tidak dicatat ulang.",
+  );
+  assert(p.status === "planned", "Rencana sudah direalisasi atau dibatalkan.");
+  assert(
+    p.amount === amount,
+    "Nominal realisasi harus sama dengan rencana. Buat rencana terpisah untuk pembayaran sebagian.",
+  );
+  assert(
+    debtId
+      ? p.category === "debt" && p.debtId === debtId
+      : p.category !== "debt",
+    "Referensi realisasi tidak sesuai rencana.",
+  );
+  p.status = "realized";
+  p.realizationId = source;
+}
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.entries(value)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+export function execute(
+  previous: State,
+  input: unknown,
+  actor: Actor,
+): { state: State; sourceId: string; duplicate: boolean } {
+  assert(previous.businessId === actor.businessId, "Akses usaha ditolak.");
+  const c = commandSchema.parse(input);
+  const fingerprint = createHash("sha256").update(canonical(c)).digest("hex");
+  if (ownerTypes.has(c.type))
+    assert(
+      actor.role === "owner",
+      "Tindakan ini hanya tersedia untuk pemilik.",
+    );
+  const existing = previous.operations.find((o) => o.key === c.key);
+  if (existing) {
+    assert(
+      existing.fingerprint === fingerprint,
+      "Kunci pengiriman sudah dipakai untuk data berbeda.",
+    );
+    return { state: previous, sourceId: existing.id, duplicate: true };
+  }
+  const s = structuredClone(previous),
+    source = uid(),
+    timestamp = new Date().toISOString();
+  if (
+    ![
+      "period",
+      "rules",
+      "priority",
+      "plan",
+      "cancelPlan",
+      "debt",
+      "draft",
+    ].includes(c.type)
+  )
+    checkDate(s, c.date);
+  const reason = "reason" in c ? c.reason : "note" in c ? c.note : "";
+  switch (c.type) {
+    case "recurringImport": {
+      const normalized = (name: string) =>
+        name.trim().toLocaleLowerCase("id").replace(/\s+/g, " ");
+      let mama = s.outlets.find((o) => normalized(o.name) === "mama titik");
+      if (!mama) {
+        mama = {
+          id: uid(),
+          name: "Mama Titik",
+          active: true,
+          contact: "",
+          schedule: "",
+          prices: {},
+        };
+        s.outlets.push(mama);
+      }
+      for (const policy of ownerPolicy) {
+        const code = `owner-20261229-${policy.code}`;
+        if (s.recurringRules.some((r) => r.code === code)) continue;
+        s.recurringRules.push({
+          ...policy,
+          id: uid(),
+          code,
+          effectiveFrom: c.date,
+          anchorDate: "",
+          status: "active",
+          settledOn: "",
+          outletId: policy.method === "outlet_offset" ? mama.id : "",
+        });
+      }
+      syncRecurringDebts(s, source);
+      break;
+    }
+    case "recurringDebtSync":
+      syncRecurringDebts(s, source);
+      break;
+    case "debtBalanceSet": {
+      const debt = find(s.debts, c.debtId);
+      assert(
+        debt.balanceKnown === false && debt.status !== "settled",
+        "Saldo utang ini sudah dikonfirmasi atau utang sudah lunas.",
+      );
+      assert(
+        c.principal + c.interest + c.fees > 0,
+        "Isi sisa saldo utang saat ini.",
+      );
+      assert(
+        !s.debtPayments.some((p) => p.debtId === debt.id && p.date > c.date),
+        "Tanggal saldo mendahului pembayaran yang sudah tercatat.",
+      );
+      Object.assign(debt, {
+        principal: c.principal,
+        interest: c.interest,
+        fees: c.fees,
+        balanceKnown: true,
+        balanceAsOf: c.date,
+      });
+      break;
+    }
+    case "recurringOwnerSchedule": {
+      assert(
+        !s.operations.some((o) => o.type === "recurringOwnerSchedule"),
+        "Jadwal pemilik sudah diterapkan. Gunakan Atur ketetapan untuk perubahan berikutnya.",
+      );
+      for (const [code, schedule] of Object.entries(ownerSchedules)) {
+        const rule = s.recurringRules.find(
+          (r) => r.code === `owner-20261229-${code}`,
+        );
+        assert(rule, "Terapkan 17 ketetapan nominal terlebih dahulu.");
+        if (rule.status === "settled") continue;
+        const next = { ...rule, ...schedule };
+        if (code === "faza" && c.fazaAnchor) {
+          next.anchorDate = c.fazaAnchor;
+          next.note =
+            "Cadangkan Rp250.000 setiap 5 hari sesuai tanggal acuan pemilik.";
+        }
+        validateSchedule(next);
+        preserveSchedule(s, rule, next, c.date);
+        Object.assign(rule, next, { scheduleFrom: rule.scheduleFrom });
+      }
+      break;
+    }
+    case "recurringRule": {
+      validateSchedule(c);
+      if (c.method === "outlet_offset")
+        assert(
+          c.outletId && s.outlets.some((o) => o.id === c.outletId),
+          "Pilih toko sumber potongan.",
+        );
+      assert(
+        !c.attendanceRequired || c.frequency === "daily",
+        "Kehadiran hanya berlaku untuk bayaran harian.",
+      );
+      const old = c.id ? find(s.recurringRules, c.id) : null;
+      assert(
+        !old?.debtId || !c.debtId || old.debtId === c.debtId,
+        "Hubungan utang yang sudah tersimpan tidak dapat dipindahkan.",
+      );
+      if (c.debtId)
+        assert(
+          !c.ongoing,
+          "Tanggungan berkelanjutan tidak ditautkan ke utang.",
+        );
+      if (
+        old &&
+        [
+          "owner-20261229-emy",
+          "owner-20261229-arisan",
+          "owner-20261229-belanja",
+        ].includes(old.code)
+      )
+        assert(
+          c.ongoing,
+          "Bayaran Emy, arisan, dan belanja harus tetap berkelanjutan.",
+        );
+      if (old?.code === "owner-20261229-emy")
+        assert(
+          c.attendanceRequired && c.frequency === "daily",
+          "Bayaran Emy tetap harian dan mengikuti kehadiran.",
+        );
+      if (old && old.effectiveFrom !== c.effectiveFrom) {
+        assert(
+          canChangeStart(s, old.id),
+          "Tanggal mulai sudah digunakan dalam riwayat. Tanggal ini tidak dapat diubah; nominal dan jadwal berikutnya tetap bisa diatur.",
+        );
+        old.scheduleFrom = c.effectiveFrom;
+      } else if (old) preserveSchedule(s, old, c, c.date);
+      if (old && s.recurringCharges.some((charge) => charge.ruleId === old.id))
+        assert(
+          old.method === c.method && old.outletId === c.outletId,
+          "Metode/toko yang sudah dipakai tidak dapat diubah. Buat ketetapan baru.",
+        );
+      const data = {
+        ...(c.debtId ? { debtId: c.debtId } : {}),
+        name: c.name,
+        frequency: c.frequency,
+        amount: c.amount,
+        method: c.method,
+        outletId: c.method === "outlet_offset" ? c.outletId : "",
+        ongoing: c.ongoing,
+        attendanceRequired: c.attendanceRequired,
+        effectiveFrom: c.effectiveFrom,
+        anchorDate: c.anchorDate,
+        weekday: c.weekday,
+        monthDay: c.monthDay,
+        monthEnd: c.monthEnd,
+        intervalDays: c.intervalDays,
+        note: c.note,
+      };
+      if (old) Object.assign(old, data);
+      else
+        s.recurringRules.push({
+          id: source,
+          code: `custom-${source}`,
+          ...data,
+          status: "active",
+          settledOn: "",
+        });
+      ensureDebtLink(s, old ?? s.recurringRules.at(-1)!, source);
+      break;
+    }
+    case "recurringSettle": {
+      const rule = find(s.recurringRules, c.ruleId);
+      assert(
+        !rule.ongoing,
+        "Arisan, belanja, dan bayaran Emy adalah tanggungan berkelanjutan, bukan utang yang ditandai lunas keseluruhan.",
+      );
+      assert(rule.status === "active", "Tanggungan sudah ditandai lunas.");
+      assert(
+        !s.recurringCharges.some(
+          (charge) =>
+            charge.ruleId === rule.id &&
+            charge.amount >
+              s.recurringPayments
+                .filter((p) => p.chargeId === charge.id)
+                .reduce((n, p) => n + p.amount, 0) &&
+            !s.attendance.some(
+              (a) =>
+                a.ruleId === rule.id &&
+                a.date === charge.date &&
+                a.status === "absent",
+            ),
+        ),
+        "Masih ada sisa pembayaran tercatat. Selesaikan sebelum menandai lunas.",
+      );
+      if (rule.debtId) {
+        const debt = find(s.debts, rule.debtId);
+        assert(
+          debt.balanceKnown === false ||
+            debt.principal + debt.interest + debt.fees === 0,
+          "Sisa utang belum nol. Catat pembayaran terlebih dahulu.",
+        );
+        debt.status = "settled";
+      }
+      assert(
+        c.date >= rule.effectiveFrom,
+        "Tanggal lunas mendahului ketetapan.",
+      );
+      rule.status = "settled";
+      rule.settledOn = c.date;
+      rule.note = `${rule.note}\nLunas: ${c.reason}`;
+      break;
+    }
+    case "attendance": {
+      const rule = find(s.recurringRules, c.ruleId);
+      assert(
+        rule.attendanceRequired,
+        "Tanggungan ini tidak memerlukan kehadiran.",
+      );
+      assert(
+        c.date >= rule.effectiveFrom,
+        "Kehadiran mendahului tanggal berlaku.",
+      );
+      const charge = s.recurringCharges.find(
+        (charge) => charge.ruleId === rule.id && charge.date === c.date,
+      );
+      assert(
+        c.status !== "absent" ||
+          !charge ||
+          !s.recurringPayments.some((p) => p.chargeId === charge.id),
+        "Bayaran sudah dicatat. Koreksi pembayaran terlebih dahulu sebelum menandai tidak masuk.",
+      );
+      const old = s.attendance.find(
+        (a) => a.ruleId === rule.id && a.date === c.date,
+      );
+      if (old) {
+        old.status = c.status;
+        old.note = c.note;
+      } else
+        s.attendance.push({
+          id: source,
+          ruleId: rule.id,
+          date: c.date,
+          status: c.status,
+          note: c.note,
+        });
+      break;
+    }
+    case "recurringPay": {
+      const payment = postRecurringPayment(s, source, c.date, c, actor, ledger);
+      if (payment.method === "outlet_offset")
+        allocateOutlet(s, payment.outletId);
+      break;
+    }
+    case "draft": {
+      const estimate =
+        c.kind === "productionEstimate" ? calculateEstimate(c.payload) : null;
+      const payload = estimate
+        ? {
+            ...estimate.data,
+            totals: {
+              potential: estimate.potential,
+              purchases: estimate.purchases,
+              consumed: estimate.consumed,
+              remaining: estimate.remaining,
+              cost: estimate.cost,
+              surplus: estimate.surplus,
+              projected: estimate.projected,
+            },
+          }
+        : c.payload;
+      if (ownerTypes.has(c.kind))
+        assert(
+          actor.role === "owner",
+          "Draf ini hanya tersedia untuk pemilik.",
+        );
+      if (c.id) {
+        const d = find(s.drafts, c.id);
+        assert(
+          d.createdBy === actor.id &&
+            d.role === actor.role &&
+            d.kind === c.kind &&
+            d.status === "draft",
+          "Draf tidak tersedia untuk diubah.",
+        );
+        d.payload = payload;
+        d.date = c.date;
+      } else
+        s.drafts.push({
+          id: source,
+          kind: c.kind,
+          payload,
+          createdBy: actor.id,
+          role: actor.role,
+          status: "draft",
+          postedSource: "",
+          date: c.date,
+        });
+      break;
+    }
+    case "accountPolicy":
+      find(s.accounts, c.accountId).protected = c.protected;
+      break;
+    case "product": {
+      if (c.id && s.lots.some((l) => l.productId === c.id)) {
+        assert(
+          find(s.products, c.id).unit === c.unit,
+          "Satuan produk yang sudah memiliki lot tidak dapat diubah. Buat produk baru untuk satuan berbeda.",
+        );
+      }
+      if (c.id)
+        Object.assign(find(s.products, c.id), {
+          name: c.name,
+          unit: c.unit,
+          price: c.price,
+          active: c.active,
+        });
+      else
+        s.products.push({
+          id: source,
+          name: c.name,
+          unit: c.unit,
+          price: c.price,
+          active: c.active,
+        });
+      break;
+    }
+    case "material": {
+      const old = c.id ? find(s.materials, c.id) : undefined;
+      if (old && old.unit !== c.unit)
+        assert(
+          old.qty === "0" &&
+            old.value === 0 &&
+            !s.movements.some(
+              (m) => m.itemType === "material" && m.itemId === old.id,
+            ) &&
+            !s.purchases.some((p) =>
+              p.lines.some((l) => l.materialId === old.id),
+            ) &&
+            !s.batches.some((b) =>
+              b.inputs.some((l) => l.materialId === old.id),
+            ),
+          "Satuan bahan yang sudah dipakai tidak dapat diubah. Buat bahan baru untuk satuan berbeda.",
+        );
+      const fields = {
+        name: c.name,
+        unit: c.unit,
+        ...(c.referencePrice !== undefined
+          ? { referencePrice: c.referencePrice }
+          : {}),
+      };
+      if (old) Object.assign(old, fields);
+      else
+        s.materials.push({
+          id: source,
+          ...fields,
+          qty: "0",
+          value: 0,
+          active: true,
+        });
+      break;
+    }
+    case "outlet": {
+      for (const productId of Object.keys(c.prices))
+        find(s.products, productId);
+      const values = {
+        name: c.name,
+        contact: c.contact,
+        schedule: c.schedule,
+        active: c.active,
+        prices: c.prices,
+      };
+      if (c.id) Object.assign(find(s.outlets, c.id), values);
+      else s.outlets.push({ id: source, ...values });
+      break;
+    }
+    case "account":
+      s.accounts.push({
+        id: source,
+        name: c.name,
+        kind: c.kind,
+        protected: c.protected,
+      });
+      if (c.opening)
+        s.ledger.push({
+          id: uid(),
+          source,
+          date: c.date,
+          accountId: source,
+          amount: c.opening,
+          category: "opening",
+          description: "Saldo pembukaan — bukan pendapatan",
+        });
+      break;
+    case "openingMaterial": {
+      const m = find(s.materials, c.materialId);
+      assert(
+        m.qty === "0" &&
+          !s.purchases.some((p) =>
+            p.lines.some((l) => l.materialId === m.id),
+          ) &&
+          !s.batches.some((b) => b.inputs.some((l) => l.materialId === m.id)),
+        "Saldo awal hanya sebelum bahan digunakan. Gunakan pembelian berikutnya.",
+      );
+      m.qty = c.qty;
+      m.value = c.value;
+      break;
+    }
+    case "openingStock": {
+      find(s.products, c.productId);
+      assert(c.expiresOn >= c.date, "Masa layak jual sudah lewat.");
+      s.lots.push({
+        id: source,
+        batchId: "",
+        productId: c.productId,
+        qty: c.qty,
+        ready: c.qty,
+        totalCost: c.value,
+        disposed: 0,
+        disposedCost: 0,
+        estimated: c.estimated,
+        expiresOn: c.expiresOn,
+      });
+      break;
+    }
+    case "openingReceivable": {
+      find(s.outlets, c.outletId);
+      s.sales.push({
+        id: source,
+        source,
+        date: c.date,
+        outletId: c.outletId,
+        lotId: "",
+        productId: "",
+        qty: 0,
+        price: 0,
+        amount: c.amount,
+        cost: 0,
+        estimated: false,
+      });
+      break;
+    }
+    case "purchase": {
+      const total = sum(c.lines.map((l) => l.amount));
+      for (const line of c.lines) {
+        const m = find(s.materials, line.materialId);
+        m.qty = exact(m.qty).plus(line.qty).toFixed();
+        m.value += line.amount;
+      }
+      s.purchases.push({
+        id: source,
+        date: c.date,
+        supplier: c.supplier,
+        lines: c.lines,
+        total,
+        credit: c.credit,
+      });
+      if (c.credit)
+        s.debts.push({
+          id: uid(),
+          creditor: c.supplier,
+          principal: total,
+          interest: 0,
+          fees: 0,
+          dueDate: c.dueDate,
+          minimum: 0,
+          operatingImpact: null,
+          risk: null,
+          interestFactor: null,
+          commitment: null,
+          criticalReason: "",
+          allowExtra: false,
+          terms: "Pembelian kredit — ketentuan perlu dikonfirmasi",
+          source,
+        });
+      else {
+        assert(c.accountId, "Pilih akun pembayaran.");
+        ledger(
+          s,
+          source,
+          c.date,
+          c.accountId,
+          -total,
+          "purchase",
+          `Pembelian bahan · ${c.supplier}`,
+        );
+      }
+      if (c.planId) {
+        assert(
+          !find(s.plans, c.planId).recurringRuleId,
+          "Realisasikan rencana tanggungan melalui pembayaran tanggungan agar tidak dicatat dua kali.",
+        );
+        assert(
+          find(s.plans, c.planId).category === "production",
+          "Pembelian bahan hanya merealisasikan kebutuhan produksi.",
+        );
+        realize(s, c.planId, source, total);
+      }
+      break;
+    }
+    case "production": {
+      const inputs = c.inputs.map((line) => {
+        const m = find(s.materials, line.materialId);
+        assert(exact(m.qty).gte(line.qty), `Stok ${m.name} tidak mencukupi.`);
+        const cost = exact(m.qty).eq(line.qty)
+          ? m.value
+          : round(exact(m.value).mul(line.qty).div(m.qty));
+        m.qty = exact(m.qty).minus(line.qty).toFixed();
+        m.value -= cost;
+        return { ...line, cost };
+      });
+      const totalCost = sum(inputs.map((i) => i.cost)) + c.directCost;
+      assert(
+        sum(c.outputs.map((o) => o.cost)) === totalCost,
+        "Total alokasi biaya produk harus sama dengan biaya batch.",
+      );
+      const lotIds = c.outputs.map((o) => {
+        assert(find(s.products, o.productId).active, "Produk tidak aktif.");
+        assert(
+          o.expiresOn >= c.date,
+          "Masa layak jual harus sesudah tanggal produksi.",
+        );
+        const id = uid();
+        s.lots.push({
+          id,
+          batchId: source,
+          productId: o.productId,
+          qty: o.qty,
+          ready: o.qty,
+          totalCost: o.cost,
+          disposed: 0,
+          disposedCost: 0,
+          estimated: c.estimated,
+          expiresOn: o.expiresOn,
+        });
+        return id;
+      });
+      if (c.directCost) {
+        assert(c.accountId, "Pilih akun untuk biaya langsung.");
+        ledger(
+          s,
+          source,
+          c.date,
+          c.accountId,
+          -c.directCost,
+          "production",
+          "Biaya langsung batch",
+        );
+      }
+      s.batches.push({
+        id: source,
+        date: c.date,
+        note: c.note,
+        inputs,
+        directCost: c.directCost,
+        totalCost,
+        estimated: c.estimated,
+        lotIds,
+      });
+      if (c.planId) {
+        assert(
+          find(s.plans, c.planId).category === "production",
+          "Biaya langsung hanya merealisasikan kebutuhan produksi.",
+        );
+        realize(s, c.planId, source, c.directCost);
+      }
+      break;
+    }
+    case "delivery": {
+      assert(find(s.outlets, c.outletId).active, "Lapak tidak aktif.");
+      const lines = c.lines.map((l) => {
+        const lot = find(s.lots, l.lotId);
+        assert(lot.ready >= l.qty, "Stok produk siap kirim tidak mencukupi.");
+        assert(lot.expiresOn >= c.date, "Lot sudah melewati masa layak jual.");
+        lot.ready -= l.qty;
+        return { ...l, id: uid(), sold: 0, returned: 0, damaged: 0 };
+      });
+      s.deliveries.push({
+        id: source,
+        date: c.date,
+        outletId: c.outletId,
+        note: c.note,
+        lines,
+      });
+      break;
+    }
+    case "reconcile": {
+      const d = find(s.deliveries, c.deliveryId);
+      checkDate(s, c.salesDate);
+      checkDate(s, c.receiptDate);
+      assert(
+        c.salesDate >= d.date && c.salesDate <= c.date,
+        "Tanggal penjualan harus antara tanggal kirim dan rekonsiliasi.",
+      );
+      assert(
+        new Set(c.lines.map((l) => l.lineId)).size === c.lines.length,
+        "Item rekonsiliasi duplikat.",
+      );
+      assert(
+        c.lines.some((l) => l.sold + l.returned + l.damaged > 0) ||
+          c.receipt > 0,
+        "Isi hasil barang atau setoran terlebih dahulu.",
+      );
+      for (const l of c.lines) {
+        const dl = find(d.lines, l.lineId),
+          lot = find(s.lots, dl.lotId);
+        assert(
+          l.sold + l.returned + l.damaged + l.remaining === remainingQty(dl),
+          `Jumlah barang harus sama dengan sisa ${remainingQty(dl)} unit.`,
+        );
+        assert(
+          l.returned === 0 || l.saleable,
+          "Retur harus dinyatakan layak jual sebelum masuk stok.",
+        );
+        assert(
+          l.returned === 0 || lot.expiresOn >= c.date,
+          "Retur sudah melewati masa layak jual; catat sebagai rusak.",
+        );
+        if (l.sold)
+          s.sales.push({
+            id: uid(),
+            source,
+            date: c.salesDate,
+            outletId: d.outletId,
+            lotId: lot.id,
+            productId: lot.productId,
+            qty: l.sold,
+            price: dl.price,
+            amount: round(exact(l.sold).mul(dl.price)),
+            cost: consumeLotCost(lot, l.sold),
+            estimated: lot.estimated,
+          });
+        if (l.damaged)
+          s.losses.push({
+            id: uid(),
+            source,
+            date: c.date,
+            lotId: lot.id,
+            qty: l.damaged,
+            cost: consumeLotCost(lot, l.damaged),
+          });
+        lot.ready += l.returned;
+        dl.sold += l.sold;
+        dl.returned += l.returned;
+        dl.damaged += l.damaged;
+      }
+      s.reconciliations.push({
+        id: source,
+        deliveryId: d.id,
+        date: c.date,
+        salesDate: c.salesDate,
+        note: c.note,
+        lines: c.lines,
+      });
+      if (c.deduction)
+        postRecurringPayment(
+          s,
+          source,
+          c.receiptDate,
+          {
+            ...c.deduction,
+            classification: "unclassified",
+            confirmDate: false,
+            note: c.note,
+          },
+          actor,
+          ledger,
+          d.outletId,
+        );
+      if (c.receipt) {
+        assert(c.accountId, "Pilih akun penerima setoran.");
+        receive(
+          s,
+          source,
+          c.receiptDate,
+          d.outletId,
+          c.accountId,
+          c.receipt,
+          c.note,
+        );
+      }
+      allocateOutlet(s, d.outletId);
+      break;
+    }
+    case "receipt":
+      if (c.deduction)
+        postRecurringPayment(
+          s,
+          source,
+          c.date,
+          {
+            ...c.deduction,
+            classification: "unclassified",
+            confirmDate: false,
+            note: c.note,
+          },
+          actor,
+          ledger,
+          c.outletId,
+        );
+      receive(s, source, c.date, c.outletId, c.accountId, c.amount, c.note);
+      if (c.deduction) allocateOutlet(s, c.outletId);
+      break;
+    case "allocate":
+      allocate(s, c.receiptId, c.saleId, c.amount);
+      break;
+    case "cash": {
+      if (c.category === "capital" || c.category === "withdrawal")
+        assert(
+          actor.role === "owner",
+          "Modal dan penarikan pemilik hanya dapat dicatat pemilik.",
+        );
+      ledger(
+        s,
+        source,
+        c.date,
+        c.accountId,
+        ["capital", "other_income"].includes(c.category) ? c.amount : -c.amount,
+        c.category,
+        c.description,
+      );
+      if (c.planId) {
+        assert(
+          c.category === "expense",
+          "Realisasi rencana harus berupa pengeluaran.",
+        );
+        assert(
+          find(s.plans, c.planId).category === "operating",
+          "Belanja bahan produksi harus direalisasikan melalui pembelian atau biaya langsung batch agar persediaan dan laba tetap benar.",
+        );
+      }
+      realize(s, c.planId, source, c.amount);
+      break;
+    }
+    case "transfer":
+      assert(c.fromId !== c.toId, "Akun asal dan tujuan harus berbeda.");
+      ledger(
+        s,
+        source,
+        c.date,
+        c.fromId,
+        -c.amount,
+        "transfer",
+        c.note || "Transfer internal",
+      );
+      ledger(
+        s,
+        source,
+        c.date,
+        c.toId,
+        c.amount,
+        "transfer",
+        c.note || "Transfer internal",
+      );
+      break;
+    case "pocket": {
+      const a = find(s.accounts, c.accountId);
+      assert(
+        !a.protected,
+        "Pos virtual tidak dapat dibuat di akun terlindungi.",
+      );
+      const old = c.id ? find(s.pockets, c.id) : null;
+      assert(
+        !old || old.accountId === c.accountId,
+        "Akun pos tidak dapat diubah.",
+      );
+      assert(
+        reserved(s, a.id) - (old?.amount ?? 0) + c.amount <= balance(s, a.id),
+        "Alokasi pos melebihi saldo akun.",
+      );
+      const values = {
+        name: c.name,
+        accountId: c.accountId,
+        amount: c.amount,
+        target: c.target,
+        protected: c.protected,
+      };
+      if (old) Object.assign(old, values);
+      else s.pockets.push({ id: source, ...values });
+      break;
+    }
+    case "debt": {
+      checkDate(s, c.date);
+      assert(c.principal + c.interest + c.fees > 0, "Isi saldo kewajiban.");
+      assert(
+        c.minimum <= c.principal + c.interest + c.fees,
+        "Minimum melebihi saldo utang.",
+      );
+      assert(
+        !c.criticalReason || c.operatingImpact === 100,
+        "Risiko operasi kritis memerlukan dampak 100 dan alasan terdokumentasi.",
+      );
+      s.debts.push({
+        id: source,
+        creditor: c.creditor,
+        principal: c.principal,
+        interest: c.interest,
+        fees: c.fees,
+        dueDate: c.dueDate,
+        minimum: c.minimum,
+        operatingImpact: c.operatingImpact,
+        risk: c.risk,
+        interestFactor: c.interestFactor,
+        commitment: c.commitment,
+        criticalReason: c.criticalReason,
+        allowExtra: c.allowExtra,
+        terms: c.terms,
+        source,
+      });
+      if (c.proceedsAccountId) {
+        assert(
+          c.interest === 0 && c.fees === 0,
+          "Penerimaan pinjaman baru menggunakan pokok saja; biaya awal harus dicatat terpisah.",
+        );
+        ledger(
+          s,
+          source,
+          c.date,
+          c.proceedsAccountId,
+          c.principal,
+          "loan",
+          "Penerimaan pinjaman",
+        );
+      }
+      break;
+    }
+    case "debtPayment": {
+      const d = find(s.debts, c.debtId);
+      assert(
+        !s.recurringRules.some((r) => r.debtId === d.id),
+        "Bayar utang ini melalui tanggungan terkait agar tercatat sekali.",
+      );
+      assert(d.balanceKnown !== false, "Isi saldo utang terlebih dahulu.");
+      if (c.amount !== undefined) {
+        assert(
+          c.principal + c.interest + c.fees === 0,
+          "Gunakan nominal total atau rincian pembayaran, jangan keduanya.",
+        );
+        c.fees = Math.min(c.amount, d.fees);
+        c.interest = Math.min(c.amount - c.fees, d.interest);
+        c.principal = c.amount - c.fees - c.interest;
+      }
+      assert(
+        c.principal <= d.principal &&
+          c.interest <= d.interest &&
+          c.fees <= d.fees,
+        "Pembayaran melebihi komponen utang terutang.",
+      );
+      const amount = sum([c.principal, c.interest, c.fees]);
+      assert(amount > 0, "Nominal pembayaran harus lebih dari nol.");
+      ledger(
+        s,
+        source,
+        c.date,
+        c.accountId,
+        -amount,
+        "debt_payment",
+        `Pembayaran utang · ${d.creditor}`,
+      );
+      d.principal -= c.principal;
+      d.interest -= c.interest;
+      d.fees -= c.fees;
+      d.minimum = Math.max(0, d.minimum - amount);
+      s.debtPayments.push({
+        id: source,
+        date: c.date,
+        debtId: d.id,
+        accountId: c.accountId,
+        principal: c.principal,
+        interest: c.interest,
+        fees: c.fees,
+        amount,
+      });
+      realize(s, c.planId, source, amount, d.id);
+      break;
+    }
+    case "plan": {
+      if (c.recurringRuleId) {
+        const rule = find(s.recurringRules, c.recurringRuleId);
+        assert(
+          c.category === "operating",
+          "Referensi tanggungan memakai kategori operasional; bukan duplikasi rencana utang atau bahan.",
+        );
+        assert(
+          c.amount === rule.amount,
+          "Rencana terkait tanggungan harus satu kejadian dengan nominal sesuai ketetapan.",
+        );
+      }
+      if (c.category === "debt") {
+        assert(c.debtId, "Pilih utang sumber.");
+        find(s.debts, c.debtId);
+      } else
+        assert(!c.debtId, "Kebutuhan non-utang tidak boleh merujuk utang.");
+      if (c.pocketId) find(s.pockets, c.pocketId);
+      s.plans.push({
+        id: source,
+        name: c.name,
+        date: c.date,
+        amount: c.amount,
+        category: c.category,
+        mandatory: c.mandatory,
+        debtId: c.debtId,
+        pocketId: c.pocketId,
+        status: "planned",
+        realizationId: "",
+        ...(c.recurringRuleId ? { recurringRuleId: c.recurringRuleId } : {}),
+      });
+      break;
+    }
+    case "cancelPlan": {
+      const p = find(s.plans, c.planId);
+      assert(
+        p.status === "planned",
+        "Hanya rencana belum direalisasi yang dapat dibatalkan.",
+      );
+      p.status = "cancelled";
+      break;
+    }
+    case "rules":
+      s.businessName = c.businessName;
+      s.directSales = c.directSales;
+      s.rules = {
+        weights: c.weights,
+        horizon: c.horizon,
+        productionReserve: c.productionReserve,
+        version: s.rules.version + 1,
+      };
+      break;
+    case "priority": {
+      const result = priority(s, c.date);
+      s.runs.push({
+        id: source,
+        timestamp,
+        date: c.date,
+        rules: structuredClone(s.rules),
+        inputs: {
+          cash: result.cash,
+          protected: result.protected,
+          operating: result.operating,
+          debts: structuredClone(s.debts),
+          recurring: structuredClone({
+            rules: s.recurringRules,
+            charges: s.recurringCharges,
+            payments: s.recurringPayments,
+            attendance: s.attendance,
+          }),
+          plans: structuredClone(s.plans),
+          pockets: structuredClone(s.pockets),
+        },
+        result,
+      });
+      break;
+    }
+    case "period": {
+      assert(c.date <= today(), "Periode masa depan tidak dapat ditutup.");
+      const p = s.periods.find((x) => x.date === c.date);
+      if (c.status === "unlock") {
+        assert(p, "Periode belum ditutup.");
+        p.status = "verified";
+        p.reason = c.reason;
+      } else {
+        const incomplete =
+          s.recurringPayments.some(
+            (p) => p.date === c.date && p.classification === "unclassified",
+          ) ||
+          s.deliveries.some(
+            (d) => d.date <= c.date && d.lines.some((l) => remainingQty(l) > 0),
+          ) ||
+          s.batches.some((b) => b.date === c.date && b.estimated);
+        assert(
+          !incomplete,
+          "Periode masih provisional. Selesaikan rekonsiliasi dan biaya sebelum mengunci.",
+        );
+        if (p) {
+          p.status = c.status;
+          p.reason = c.reason;
+        } else
+          s.periods.push({
+            id: source,
+            date: c.date,
+            status: c.status,
+            reason: c.reason,
+          });
+      }
+      break;
+    }
+    case "reverseCash": {
+      const op = find(s.operations, c.sourceId);
+      assert(
+        ["cash", "transfer"].includes(op.type) && !op.reversedBy,
+        "Koreksi mandiri tersedia untuk kas manual dan transfer yang belum dibalik.",
+      );
+      assert(
+        !s.plans.some((p) => p.realizationId === op.id),
+        "Transaksi terkait realisasi rencana memerlukan penyesuaian terpisah.",
+      );
+      for (const e of s.ledger.filter((x) => x.source === op.id)) {
+        ledger(
+          s,
+          source,
+          c.date,
+          e.accountId,
+          -e.amount,
+          e.category,
+          `Pembalikan: ${c.reason}`,
+        );
+        s.ledger.at(-1)!.reversalOf = e.id;
+      }
+      op.reversedBy = source;
+      break;
+    }
+    case "directSale": {
+      assert(s.directSales, "Penjualan langsung belum diaktifkan.");
+      let outlet = s.outlets.find((o) => o.name === `Pelanggan: ${c.customer}`);
+      if (!outlet) {
+        outlet = {
+          id: uid(),
+          name: `Pelanggan: ${c.customer}`,
+          contact: "",
+          schedule: "",
+          active: true,
+          prices: {},
+        };
+        s.outlets.push(outlet);
+      }
+      let total = 0;
+      for (const l of c.lines) {
+        const lot = find(s.lots, l.lotId);
+        assert(
+          lot.ready >= l.qty && lot.expiresOn >= c.date,
+          "Stok atau masa layak jual tidak memenuhi penjualan.",
+        );
+        lot.ready -= l.qty;
+        const amount = round(exact(l.qty).mul(l.price));
+        total += amount;
+        s.sales.push({
+          id: uid(),
+          source,
+          date: c.date,
+          outletId: outlet.id,
+          lotId: lot.id,
+          productId: lot.productId,
+          qty: l.qty,
+          price: l.price,
+          amount,
+          cost: consumeLotCost(lot, l.qty),
+          estimated: lot.estimated,
+        });
+      }
+      assert(
+        c.amountReceived <= total,
+        "Uang diterima melebihi penjualan langsung.",
+      );
+      if (c.amountReceived) {
+        assert(c.accountId, "Pilih akun penerima.");
+        receive(
+          s,
+          source,
+          c.date,
+          outlet.id,
+          c.accountId,
+          c.amountReceived,
+          "Penjualan langsung",
+        );
+        allocateOutlet(s, outlet.id);
+      }
+      break;
+    }
+    default: {
+      const exhaustive: never = c;
+      throw new DomainError(String(exhaustive));
+    }
+  }
+  if (c.draftId && c.type !== "draft") {
+    const draft = find(s.drafts, c.draftId);
+    assert(
+      draft.status === "draft" &&
+        draft.createdBy === actor.id &&
+        draft.role === actor.role &&
+        draft.kind === c.type,
+      "Draf sudah diposting atau tidak sesuai akses.",
+    );
+    draft.status = "posted";
+    draft.postedSource = source;
+  }
+  recordMovements(previous, s, c, source);
+  s.operations.push({
+    id: source,
+    key: c.key,
+    fingerprint,
+    type: c.type,
+    date: c.date,
+    timestamp,
+    actorId: actor.id,
+  });
+  s.audit.push({
+    id: uid(),
+    timestamp,
+    actorId: actor.id,
+    role: actor.role,
+    action: c.type,
+    source,
+    reason,
+  });
+  s.revision++;
+  return { state: s, sourceId: source, duplicate: false };
+}
+export type { Command };
+
+function recordMovements(before: State, s: State, c: Command, source: string) {
+  const move = (
+    itemType: "material" | "product",
+    itemId: string,
+    lotId: string,
+    from: string,
+    to: string,
+    qty: string | number,
+    cost: number,
+    date = c.date,
+  ) => {
+    if (exact(qty).gt(0))
+      s.movements.push({
+        id: uid(),
+        source,
+        date,
+        itemType,
+        itemId,
+        lotId,
+        from,
+        to,
+        qty: String(qty),
+        cost,
+      });
+  };
+  if (c.type === "openingMaterial")
+    move("material", c.materialId, "", "opening", "warehouse", c.qty, c.value);
+  if (c.type === "purchase")
+    for (const l of c.lines)
+      move(
+        "material",
+        l.materialId,
+        "",
+        "supplier",
+        "warehouse",
+        l.qty,
+        l.amount,
+      );
+  if (c.type === "production") {
+    const batch = find(s.batches, source);
+    for (const l of batch.inputs)
+      move(
+        "material",
+        l.materialId,
+        "",
+        "warehouse",
+        "production",
+        l.qty,
+        l.cost,
+      );
+    for (const id of batch.lotIds) {
+      const l = find(s.lots, id);
+      move(
+        "product",
+        l.productId,
+        l.id,
+        "production",
+        "warehouse",
+        l.qty,
+        l.totalCost,
+      );
+    }
+  }
+  if (c.type === "openingStock")
+    move(
+      "product",
+      c.productId,
+      source,
+      "opening",
+      "warehouse",
+      c.qty,
+      c.value,
+    );
+  if (c.type === "delivery")
+    for (const l of c.lines) {
+      const lot = find(s.lots, l.lotId);
+      move(
+        "product",
+        lot.productId,
+        lot.id,
+        "warehouse",
+        `outlet:${c.outletId}`,
+        l.qty,
+        round(exact(lot.totalCost).mul(l.qty).div(lot.qty)),
+      );
+    }
+  if (c.type === "reconcile") {
+    const d = find(s.deliveries, c.deliveryId);
+    for (const l of c.lines) {
+      const dl = find(d.lines, l.lineId),
+        lot = find(s.lots, dl.lotId);
+      move(
+        "product",
+        lot.productId,
+        lot.id,
+        `outlet:${d.outletId}`,
+        "warehouse",
+        l.returned,
+        round(exact(lot.totalCost).mul(l.returned).div(lot.qty)),
+      );
+    }
+  }
+  for (const sale of s.sales.filter(
+    (x) =>
+      x.source === source &&
+      !before.sales.some((y) => y.id === x.id) &&
+      x.productId,
+  ))
+    move(
+      "product",
+      sale.productId,
+      sale.lotId,
+      c.type === "directSale" ? "warehouse" : `outlet:${sale.outletId}`,
+      "sold",
+      sale.qty,
+      sale.cost,
+      sale.date,
+    );
+  for (const loss of s.losses.filter((x) => x.source === source)) {
+    const lot = find(s.lots, loss.lotId),
+      d = c.type === "reconcile" ? find(s.deliveries, c.deliveryId) : null;
+    move(
+      "product",
+      lot.productId,
+      lot.id,
+      d ? `outlet:${d.outletId}` : "warehouse",
+      "loss",
+      loss.qty,
+      loss.cost,
+    );
+  }
+}

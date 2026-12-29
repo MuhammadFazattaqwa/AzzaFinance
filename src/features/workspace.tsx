@@ -1,0 +1,2123 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeft,
+  Download,
+  Wallet,
+  ShieldCheck,
+  Landmark,
+  CircleAlert,
+  ClipboardList,
+} from "lucide-react";
+import type { State, Role } from "@/lib/domain/types";
+import {
+  balance,
+  cashTotal,
+  savingsTotal,
+  reserved,
+  outletDue,
+  saleDue,
+  receiptFree,
+  sum,
+  remainingQty,
+  deliveryStatus,
+  priority,
+  round,
+  exact,
+  debtBalance,
+} from "@/lib/domain/finance";
+import { collections } from "@/lib/domain/types";
+import { rupiah, number, dateLabel, today, addDays } from "@/lib/formatting";
+import { PageHeader } from "@/components/data/page-header";
+import { DataTable, type TableRow } from "@/components/data/data-table";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { CommandButton } from "@/components/forms/command-form";
+import { DateFilter } from "./reporting/dashboard";
+import {
+  applicableFilter,
+  report,
+  type ReportFilter,
+} from "./reporting/service";
+import { DailyBook } from "./reporting/daily-book";
+import { bookFilterSchema } from "./reporting/daily-book-service";
+import { EstimateEditor } from "./production/estimate-editor";
+import { RecurringPage } from "./recurring/recurring-page";
+import { recurringBudget } from "./recurring/schedule";
+import { z } from "zod";
+const titles: Record<string, [string, string, string, string]> = {
+  products: [
+    "Produk",
+    "Katalog, satuan jual, dan harga setoran default.",
+    "product",
+    "Tambah produk",
+  ],
+  materials: [
+    "Bahan baku & stok",
+    "Pembelian berbeda dari biaya bahan yang dipakai dalam produksi.",
+    "purchase",
+    "Catat pembelian",
+  ],
+  production: [
+    "Produksi",
+    "Batch, pemakaian bahan, dan biaya historis setiap hasil produksi.",
+    "production",
+    "Tambah produksi",
+  ],
+  outlets: [
+    "Lapak & toko",
+    "Kelola konsinyasi, kesepakatan setoran, dan piutang lapak.",
+    "outlet",
+    "Tambah lapak",
+  ],
+  distribution: [
+    "Distribusi",
+    "Pantau barang yang dititipkan tanpa menganggapnya sebagai penjualan.",
+    "delivery",
+    "Buat pengiriman",
+  ],
+  settlements: [
+    "Setoran & retur",
+    "Rekonsiliasi barang dan uang dengan tanggal yang terpisah.",
+    "reconcile",
+    "Rekonsiliasi",
+  ],
+  sales: [
+    "Penjualan langsung",
+    "Penjualan sederhana dari lot yang tersedia, tunai atau sebagian piutang.",
+    "directSale",
+    "Catat penjualan",
+  ],
+  "finance/transactions": [
+    "Transaksi",
+    "Ledger kas terposting dengan tautan ke sumber pencatatan.",
+    "cash",
+    "Catat transaksi",
+  ],
+  "finance/savings": [
+    "Tabungan",
+    "Tabungan dan pos virtual merupakan bagian dari total kas usaha.",
+    "transfer",
+    "Transfer tabungan",
+  ],
+  "finance/debts": [
+    "Utang",
+    "Kewajiban pokok, bunga, biaya, dan riwayat pembayaran.",
+    "debt",
+    "Tambah utang",
+  ],
+  "finance/debts/priority": [
+    "Prioritas pembayaran",
+    "Saran berdasarkan kas aktual, kewajiban minimum, dan risiko terdokumentasi.",
+    "priority",
+    "Simpan hasil perhitungan",
+  ],
+  reports: [
+    "Laporan",
+    "Telusuri penjualan, biaya, kas, dan sumber transaksi sesuai periode.",
+    "",
+    "",
+  ],
+  settings: [
+    "Pengaturan",
+    "Akun, saldo pembukaan, konfigurasi usaha, periode, dan jejak audit.",
+    "rules",
+    "Ubah aturan & profil",
+  ],
+};
+const money = (n: number) => <span className="money">{rupiah(n)}</span>;
+const source = (id: string, label = "Lihat rincian") => (
+  <Link className="table-action" href={`/records/${id}`}>
+    {label} →
+  </Link>
+);
+const ref = (s: State, id: string) =>
+  s.products.find((p) => p.id === id)?.name ?? "Saldo awal";
+export function Workspace({
+  state: s,
+  path,
+  query,
+  filter,
+  role,
+  actualCash,
+}: {
+  state: State;
+  path: string;
+  query: Record<string, string | undefined>;
+  filter: ReportFilter;
+  role: Role;
+  actualCash: number;
+}) {
+  if (path === "daily-book") {
+    const parsed = bookFilterSchema.safeParse({
+      date: query.date ?? addDays(today(), -1),
+      received: query.received ?? today(),
+      outlet: query.outlet || undefined,
+      q: query.q ?? "",
+    });
+    if (!parsed.success)
+      return (
+        <div className="alert alert-danger" role="alert">
+          Tanggal atau filter toko tidak valid.{" "}
+          <Link href="/daily-book">Atur ulang</Link>
+        </div>
+      );
+    return (
+      <DailyBook
+        state={s}
+        filter={parsed.data}
+        page={Number(query.page) || 1}
+      />
+    );
+  }
+  if (path === "production/calculator")
+    return (
+      <>
+        <PageHeader
+          title="Kalkulator produksi"
+          description="Hitung potensi omzet, pembelian, biaya bahan terpakai, dan surplus simulasi."
+        />
+        <EstimateEditor
+          saved={s.drafts.filter(
+            (d) => d.kind === "productionEstimate" && d.status === "draft",
+          )}
+        />
+      </>
+    );
+  if (
+    (role !== "owner" &&
+      [
+        "finance/savings",
+        "finance/debts",
+        "finance/debts/priority",
+        "finance/recurring",
+        "settings",
+      ].some((p) => path === p || path.startsWith(p + "/"))) ||
+    (role !== "owner" &&
+      path === "reports" &&
+      ["debts", "savings"].includes(query.view ?? ""))
+  )
+    return (
+      <div className="empty-state">
+        <ShieldCheck size={30} />
+        <h1>Akses khusus pemilik</h1>
+        <p>
+          Halaman ini berisi pengaturan atau informasi keuangan yang dibatasi.
+        </p>
+        <Link href="/">Kembali ke dashboard</Link>
+      </div>
+    );
+  if (path.startsWith("records/"))
+    return <RecordDetail state={s} id={path.split("/")[1]} role={role} />;
+  if (path === "finance/recurring") {
+    const date = z.iso.date().safeParse(query.date ?? today());
+    if (!date.success)
+      return (
+        <div className="alert alert-danger">
+          Tanggal tinjauan tidak valid.{" "}
+          <Link href="/finance/recurring">Atur ulang</Link>
+        </div>
+      );
+    return <RecurringPage state={s} date={date.data} />;
+  }
+  const detail = path.match(
+    /^(outlets|distribution|production|finance\/debts)\/([^/]+)$/,
+  );
+  if (detail && detail[2] !== "priority")
+    return <RecordDetail state={s} id={detail[2]} role={role} />;
+  const config = titles[path];
+  if (!config) notFound();
+  if (path === "sales" && !s.directSales)
+    return (
+      <div className="empty-state">
+        <h1>Penjualan langsung belum diaktifkan</h1>
+        <p>Pemilik dapat mengaktifkan fitur ini melalui pengaturan.</p>
+      </div>
+    );
+  const [title, description, kind, label] = config;
+  const btn = (
+    kind: string,
+    label: string,
+    initial: Record<string, unknown> = {},
+    variant: "default" | "secondary" | "ghost" | "destructive" = "secondary",
+  ) => (
+    <CommandButton
+      kind={kind}
+      state={s}
+      label={label}
+      initial={initial}
+      variant={variant}
+    />
+  );
+  const table = (
+    title: string,
+    columns: string[],
+    rows: TableRow[],
+    searchable = true,
+  ) => (
+    <DataTable
+      title={title}
+      columns={columns}
+      rows={rows}
+      path={`/${path}`}
+      query={query}
+      searchable={searchable}
+    />
+  );
+  const row = (
+    id: string,
+    cells: React.ReactNode[],
+    search?: string,
+  ): TableRow => ({ id, cells, search });
+  const r = report(s, filter);
+  let content: React.ReactNode;
+  switch (path) {
+    case "products":
+      content = (
+        <>
+          {table(
+            "Katalog produk",
+            [
+              "Produk",
+              "Satuan",
+              "Harga default",
+              "Stok siap",
+              "Status",
+              "Tindakan",
+            ],
+            s.products.map((p) =>
+              row(
+                p.id,
+                [
+                  <strong key="n">{p.name}</strong>,
+                  p.unit,
+                  money(p.price),
+                  `${sum(s.lots.filter((l) => l.productId === p.id).map((l) => l.ready))} ${p.unit}`,
+                  <StatusBadge key="s" tone={p.active ? "success" : "neutral"}>
+                    {p.active ? "Aktif" : "Nonaktif"}
+                  </StatusBadge>,
+                  btn("product", "Ubah", p, "ghost"),
+                ],
+                p.name,
+              ),
+            ),
+          )}
+          <p className="inline-note">
+            Harga khusus tiap lapak diatur melalui halaman lapak. Transaksi
+            historis mempertahankan harga snapshot.
+          </p>
+        </>
+      );
+      break;
+    case "materials":
+      content = (
+        <>
+          <div className="section-actions">
+            {btn("material", "Tambah bahan")}
+            {role === "owner" && btn("openingMaterial", "Stok pembukaan bahan")}
+          </div>
+          {table(
+            "Persediaan bahan",
+            [
+              "Bahan",
+              "Stok tersedia",
+              "Satuan",
+              "Harga acuan",
+              "Biaya rata-rata",
+              "Nilai persediaan",
+              "Tindakan",
+            ],
+            s.materials.map((m) =>
+              row(
+                m.id,
+                [
+                  <strong key="n">{m.name}</strong>,
+                  number(m.qty),
+                  m.unit,
+                  m.referencePrice === undefined
+                    ? "—"
+                    : money(m.referencePrice),
+                  Number(m.qty) > 0
+                    ? money(round(exact(m.value).div(m.qty)))
+                    : "—",
+                  money(m.value),
+                  btn("material", "Ubah", m, "ghost"),
+                ],
+                m.name,
+              ),
+            ),
+          )}
+          {table(
+            "Riwayat pembelian",
+            [
+              "Tanggal",
+              "Pemasok",
+              "Bahan & jumlah",
+              "Total",
+              "Pembayaran",
+              "Sumber",
+            ],
+            [...s.purchases].reverse().map((p) =>
+              row(
+                p.id,
+                [
+                  dateLabel(p.date),
+                  p.supplier,
+                  <div className="item-lines" key="lines">
+                    {p.lines.map((l, i) => (
+                      <span key={i}>
+                        {s.materials.find((m) => m.id === l.materialId)?.name}:{" "}
+                        {number(l.qty)}{" "}
+                        {s.materials.find((m) => m.id === l.materialId)?.unit}
+                      </span>
+                    ))}
+                  </div>,
+                  money(p.total),
+                  <StatusBadge key="s" tone={p.credit ? "warning" : "success"}>
+                    {p.credit ? "Kredit" : "Tunai"}
+                  </StatusBadge>,
+                  source(p.id),
+                ],
+                p.supplier,
+              ),
+            ),
+          )}
+        </>
+      );
+      break;
+    case "production":
+      content = (
+        <>
+          <div className="section-actions">
+            <Link
+              href="/production/calculator"
+              className="button button-secondary"
+            >
+              Kalkulator & contoh produksi →
+            </Link>
+            <Link href="/daily-book" className="button button-secondary">
+              Buku toko harian →
+            </Link>
+          </div>
+          {table(
+            "Batch produksi",
+            [
+              "Tanggal / batch",
+              "Hasil produk",
+              "Total biaya",
+              "Status biaya",
+              "Sumber",
+            ],
+            [...s.batches].reverse().map((b) =>
+              row(
+                b.id,
+                [
+                  <span key="d">
+                    {dateLabel(b.date)}
+                    <small className="cell-sub">#{b.id.slice(0, 8)}</small>
+                  </span>,
+                  <div key="l" className="item-lines">
+                    {s.lots
+                      .filter((l) => l.batchId === b.id)
+                      .map((l) => (
+                        <span key={l.id}>
+                          {ref(s, l.productId)} · {l.qty}{" "}
+                          {s.products.find((p) => p.id === l.productId)?.unit}
+                        </span>
+                      ))}
+                  </div>,
+                  money(b.totalCost),
+                  <StatusBadge
+                    key="s"
+                    tone={b.estimated ? "warning" : "success"}
+                  >
+                    {b.estimated ? "Estimasi" : "Aktual"}
+                  </StatusBadge>,
+                  source(b.id),
+                ],
+                `${b.note} ${b.id}`,
+              ),
+            ),
+          )}
+          {table(
+            "Lot & stok siap",
+            [
+              "Produk / lot",
+              "Jumlah awal",
+              "Stok gudang",
+              "Biaya lot",
+              "Layak sampai",
+              "Sumber",
+            ],
+            s.lots.map((l) =>
+              row(
+                l.id,
+                [
+                  <span key="p">
+                    <strong>{ref(s, l.productId)}</strong>
+                    <small className="cell-sub">Lot {l.id.slice(0, 8)}</small>
+                  </span>,
+                  l.qty,
+                  l.ready,
+                  money(l.totalCost),
+                  dateLabel(l.expiresOn),
+                  source(l.batchId || l.id),
+                ],
+                ref(s, l.productId),
+              ),
+            ),
+          )}
+        </>
+      );
+      break;
+    case "outlets":
+      content = table(
+        "Daftar lapak",
+        [
+          "Lapak",
+          "Kontak / kesepakatan",
+          "Pengiriman terbuka",
+          "Piutang",
+          "Status",
+          "Tindakan",
+        ],
+        s.outlets
+          .filter((o) => !o.name.startsWith("Pelanggan:"))
+          .map((o) =>
+            row(
+              o.id,
+              [
+                <Link
+                  className="table-action"
+                  key="n"
+                  href={`/outlets/${o.id}`}
+                >
+                  {o.name}
+                </Link>,
+                <span key="c">
+                  {o.contact || "—"}
+                  <small className="cell-sub">
+                    {o.schedule || "Belum diisi"}
+                  </small>
+                </span>,
+                s.deliveries.filter(
+                  (d) =>
+                    d.outletId === o.id &&
+                    d.lines.some((l) => remainingQty(l) > 0),
+                ).length,
+                money(outletDue(s, o.id)),
+                <StatusBadge key="s" tone={o.active ? "success" : "neutral"}>
+                  {o.active ? "Aktif" : "Nonaktif"}
+                </StatusBadge>,
+                btn("outlet", "Ubah & harga", o, "ghost"),
+              ],
+              `${o.name} ${o.contact}`,
+            ),
+          ),
+      );
+      break;
+    case "distribution":
+    case "settlements": {
+      const status = query.status ?? (path === "settlements" ? "open" : "all");
+      const ds = s.deliveries.filter(
+        (d) =>
+          status === "all" ||
+          (status === "open" && deliveryStatus(d) !== "Selesai") ||
+          (status === "done" && deliveryStatus(d) === "Selesai") ||
+          (status === "unpaid" && outletDue(s, d.outletId) > 0),
+      );
+      content = (
+        <>
+          <div className="section-actions">
+            {path === "settlements" && (
+              <>
+                {btn("receipt", "Catat setoran saja")}
+                {btn("allocate", "Alokasikan setoran")}
+              </>
+            )}
+            <div className="filter-tabs">
+              {[
+                ["open", "Perlu rekonsiliasi"],
+                ["unpaid", "Belum lunas"],
+                ["done", "Selesai"],
+                ["all", "Semua"],
+              ].map(([v, l]) => (
+                <Link
+                  className={status === v ? "active" : ""}
+                  key={v}
+                  href={`/${path}?status=${v}`}
+                >
+                  {l}
+                </Link>
+              ))}
+            </div>
+          </div>
+          {table(
+            path === "settlements"
+              ? "Pengiriman untuk rekonsiliasi"
+              : "Riwayat pengiriman",
+            [
+              "Tanggal / referensi",
+              "Lapak",
+              "Barang & sisa di lapak",
+              "Potensi pengiriman",
+              "Status",
+              "Tindakan",
+            ],
+            [...ds].reverse().map((d) =>
+              row(
+                d.id,
+                [
+                  <span key="d">
+                    {dateLabel(d.date)}
+                    <small className="cell-sub">#{d.id.slice(0, 8)}</small>
+                  </span>,
+                  <Link key="o" href={`/outlets/${d.outletId}`}>
+                    {s.outlets.find((o) => o.id === d.outletId)?.name}
+                  </Link>,
+                  <div key="l" className="item-lines">
+                    {d.lines.map((l) => {
+                      const p = s.products.find(
+                        (p) =>
+                          p.id ===
+                          s.lots.find((x) => x.id === l.lotId)?.productId,
+                      );
+                      return (
+                        <span key={l.id}>
+                          {p?.name}: {l.qty} {p?.unit} · sisa{" "}
+                          <b>{remainingQty(l)}</b>
+                        </span>
+                      );
+                    })}
+                  </div>,
+                  money(sum(d.lines.map((l) => l.qty * l.price))),
+                  <StatusBadge
+                    key="s"
+                    tone={
+                      deliveryStatus(d) === "Selesai" ? "success" : "warning"
+                    }
+                  >
+                    {deliveryStatus(d)}
+                  </StatusBadge>,
+                  <div key="a" className="row-actions">
+                    {d.lines.some((l) => remainingQty(l) > 0)
+                      ? btn(
+                          "reconcile",
+                          "Rekonsiliasi",
+                          { deliveryId: d.id, salesDate: d.date },
+                          "ghost",
+                        )
+                      : source(d.id)}
+                    <Link
+                      href={`/distribution/${d.id}`}
+                      aria-label="Rincian pengiriman"
+                    >
+                      ↗
+                    </Link>
+                  </div>,
+                ],
+                `${s.outlets.find((o) => o.id === d.outletId)?.name} ${d.id}`,
+              ),
+            ),
+          )}
+          {path === "settlements" &&
+            table(
+              "Setoran & saldo belum dialokasikan",
+              [
+                "Diterima",
+                "Lapak",
+                "Setoran",
+                "Belum dialokasikan",
+                "Tindakan",
+              ],
+              [...s.receipts]
+                .reverse()
+                .map((x) =>
+                  row(
+                    x.id,
+                    [
+                      dateLabel(x.date),
+                      s.outlets.find((o) => o.id === x.outletId)?.name,
+                      money(x.amount),
+                      money(receiptFree(s, x.id)),
+                      btn(
+                        "allocate",
+                        "Alokasikan",
+                        { receiptId: x.id },
+                        "ghost",
+                      ),
+                    ],
+                    s.outlets.find((o) => o.id === x.outletId)?.name,
+                  ),
+                ),
+            )}
+        </>
+      );
+      break;
+    }
+    case "sales":
+      content = table(
+        "Riwayat penjualan langsung",
+        [
+          "Tanggal",
+          "Pelanggan",
+          "Produk",
+          "Jumlah",
+          "Omzet",
+          "Piutang",
+          "Sumber",
+        ],
+        [...s.sales]
+          .filter(
+            (x) =>
+              s.operations.find((o) => o.id === x.source)?.type ===
+                "directSale" ||
+              s.outlets
+                .find((o) => o.id === x.outletId)
+                ?.name.startsWith("Pelanggan:"),
+          )
+          .reverse()
+          .map((x) =>
+            row(
+              x.id,
+              [
+                dateLabel(x.date),
+                s.outlets.find((o) => o.id === x.outletId)?.name,
+                ref(s, x.productId),
+                x.qty,
+                money(x.amount),
+                money(saleDue(s, x.id)),
+                source(x.source),
+              ],
+              ref(s, x.productId),
+            ),
+          ),
+      );
+      break;
+    case "finance/transactions":
+      content = (
+        <>
+          <div className="section-actions">
+            {btn("transfer", "Transfer internal")}
+            {role === "owner" && btn("reverseCash", "Koreksi kas manual")}
+          </div>
+          <AccountSummary state={s} actualCash={actualCash} role={role} />
+          <div className="report-toolbar">
+            <DateFilter
+              filter={filter}
+              path="/finance/transactions"
+              extra={
+                <select
+                  aria-label="Filter akun"
+                  name="account"
+                  defaultValue={filter.accountId ?? ""}
+                >
+                  <option value="">Semua akun</option>
+                  {s.accounts.map((a) => (
+                    <option value={a.id} key={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+            <span className="subtle">
+              Masuk {rupiah(r.incoming)} · Keluar {rupiah(r.outgoing)}
+            </span>
+          </div>
+          {table(
+            "Ledger kas",
+            [
+              "Tanggal",
+              "Keterangan / kategori",
+              "Akun",
+              "Masuk",
+              "Keluar",
+              "Sumber",
+            ],
+            [...r.ledger].reverse().map((e) =>
+              row(
+                e.id,
+                [
+                  dateLabel(e.date),
+                  <span key="d">
+                    <strong>{e.description}</strong>
+                    <small className="cell-sub">
+                      {categoryLabel(e.category)}
+                    </small>
+                  </span>,
+                  s.accounts.find((a) => a.id === e.accountId)?.name,
+                  e.amount > 0 ? money(e.amount) : "—",
+                  e.amount < 0 ? money(-e.amount) : "—",
+                  source(e.source),
+                ],
+                `${e.description} ${categoryLabel(e.category)}`,
+              ),
+            ),
+          )}
+        </>
+      );
+      break;
+    case "finance/savings":
+      content = (
+        <>
+          <AccountSummary state={s} actualCash={actualCash} />
+          <div className="section-actions">
+            {btn("pocket", "Alokasikan pos virtual")}
+          </div>
+          <div className="info-banner">
+            <ShieldCheck size={20} />
+            <span>
+              <strong>
+                {rupiah(savingsTotal(s))} tabungan · bagian dari{" "}
+                {rupiah(cashTotal(s))} total kas.
+              </strong>{" "}
+              Pos virtual pada rekening tabungan tidak dihitung sebagai tambahan
+              uang.
+            </span>
+          </div>
+          {table(
+            "Akun tabungan riil",
+            ["Akun", "Saldo", "Perlindungan"],
+            s.accounts
+              .filter((a) => a.kind === "savings")
+              .map((a) =>
+                row(
+                  a.id,
+                  [
+                    a.name,
+                    money(balance(s, a.id)),
+                    a.protected ? "Terlindungi" : "Dapat digunakan",
+                  ],
+                  a.name,
+                ),
+              ),
+          )}
+          {table(
+            "Pos virtual",
+            [
+              "Pos / akun sumber",
+              "Dialokasikan",
+              "Target",
+              "Status",
+              "Tindakan",
+            ],
+            s.pockets.map((p) =>
+              row(
+                p.id,
+                [
+                  <span key="n">
+                    <strong>{p.name}</strong>
+                    <small className="cell-sub">
+                      {s.accounts.find((a) => a.id === p.accountId)?.name}
+                    </small>
+                  </span>,
+                  money(p.amount),
+                  p.target ? (
+                    <div key="p" className="target-progress">
+                      <span>{rupiah(p.target)}</span>
+                      <progress max={p.target} value={p.amount} />
+                    </div>
+                  ) : (
+                    "Belum ditetapkan"
+                  ),
+                  <StatusBadge key="s" tone={p.protected ? "info" : "neutral"}>
+                    {p.protected ? "Terlindungi" : "Fleksibel"}
+                  </StatusBadge>,
+                  btn("pocket", "Ubah / lepaskan", p, "ghost"),
+                ],
+                p.name,
+              ),
+            ),
+          )}
+        </>
+      );
+      break;
+    case "finance/debts":
+      content = (
+        <>
+          <div className="section-actions">
+            <Link
+              href="/finance/debts/priority"
+              className="button button-secondary"
+            >
+              Prioritas pembayaran
+            </Link>
+            <Link href="/finance/recurring" className="button button-secondary">
+              Tanggungan rutin
+            </Link>
+          </div>
+          <div className="summary-grid">
+            <Summary
+              label="Sisa pokok diketahui"
+              value={rupiah(sum(s.debts.map((d) => d.principal)))}
+            />
+            <Summary
+              label="Bunga / biaya terutang"
+              value={rupiah(sum(s.debts.map((d) => d.interest + d.fees)))}
+            />
+            <Summary
+              label="Minimum dalam horizon"
+              value={rupiah(priority(s, today()).minimum)}
+            />
+          </div>
+          {s.debts.some(
+            (d) => d.balanceKnown === false && d.status !== "settled",
+          ) && (
+            <p className="inline-note">
+              {
+                s.debts.filter(
+                  (d) => d.balanceKnown === false && d.status !== "settled",
+                ).length
+              }{" "}
+              saldo utang belum diisi. Pembayaran tetap tercatat pada jadwal
+              terkait.
+            </p>
+          )}
+          {table(
+            "Daftar kewajiban",
+            [
+              "Kreditur",
+              "Sisa pokok",
+              "Bunga / biaya",
+              "Minimum",
+              "Jatuh tempo",
+              "Tindakan",
+            ],
+            s.debts.map((d) =>
+              row(
+                d.id,
+                [
+                  <Link
+                    key="n"
+                    className="table-action"
+                    href={`/finance/debts/${d.id}`}
+                  >
+                    {d.creditor}
+                  </Link>,
+                  d.balanceKnown === false ? "Belum diisi" : money(d.principal),
+                  d.balanceKnown === false ? "—" : money(d.interest + d.fees),
+                  money(
+                    priority(s, today()).rows.find((r) => r.id === d.id)
+                      ?.minimum ?? 0,
+                  ),
+                  <span
+                    key="date"
+                    className={
+                      d.dueDate && d.dueDate < today() ? "text-danger" : ""
+                    }
+                  >
+                    {dateLabel(d.dueDate)}
+                  </span>,
+                  d.status === "settled" ||
+                  (d.balanceKnown !== false && debtBalance(d) === 0) ? (
+                    <StatusBadge key="l" tone="success">
+                      Lunas
+                    </StatusBadge>
+                  ) : (
+                    btn("debtPayment", "Bayar", { debtId: d.id }, "secondary")
+                  ),
+                ],
+                d.creditor,
+              ),
+            ),
+          )}
+          {table(
+            "Riwayat pembayaran",
+            [
+              "Tanggal",
+              "Kreditur",
+              "Pokok",
+              "Bunga",
+              "Biaya",
+              "Total",
+              "Sumber",
+            ],
+            [...s.debtPayments]
+              .reverse()
+              .map((p) =>
+                row(p.id, [
+                  dateLabel(p.date),
+                  s.debts.find((d) => d.id === p.debtId)?.creditor,
+                  p.allocation === "pending"
+                    ? "Belum dirinci"
+                    : money(p.principal),
+                  money(p.interest),
+                  money(p.fees),
+                  money(p.amount),
+                  source(p.source ?? p.id),
+                ]),
+              ),
+          )}
+        </>
+      );
+      break;
+    case "finance/debts/priority": {
+      const p = priority(s, today());
+      content = (
+        <>
+          <div className="summary-grid">
+            <Summary label="Kas untuk utang" value={rupiah(p.budget)} />
+            <Summary
+              label={`Minimum · ${s.rules.horizon} hari`}
+              value={rupiah(p.minimum)}
+            />
+            <Summary
+              label="Kekurangan minimum"
+              value={rupiah(p.shortfall)}
+              danger={p.shortfall > 0}
+            />
+          </div>
+          {(p.shortfall > 0 || p.operatingShortfall > 0) && (
+            <div className="alert alert-danger">
+              <CircleAlert size={20} />
+              <span>
+                <strong>Dana belum mencukupi. Perlu tinjauan pemilik.</strong>{" "}
+                Kekurangan operasi {rupiah(p.operatingShortfall)}; kekurangan
+                minimum utang {rupiah(p.shortfall)}. Saran ini tidak menjalankan
+                pembayaran.
+              </span>
+            </div>
+          )}
+          <Budget state={s} />
+          {table(
+            "Urutan & saran pembayaran",
+            [
+              "Kewajiban / alasan",
+              "Tier",
+              "Minimum",
+              "Skor / kelengkapan",
+              "Saran (simulasi)",
+              "Belum tertutup",
+              "Tindakan",
+            ],
+            p.rows.map((d) =>
+              row(
+                d.id,
+                [
+                  <div className="priority-reasons" key="n">
+                    <Link href={`/finance/debts/${d.id}`}>
+                      <strong>{d.creditor}</strong>
+                    </Link>
+                    <small>{d.reasons.join(" · ")}</small>
+                  </div>,
+                  <StatusBadge
+                    key="t"
+                    tone={d.tier === 0 ? "danger" : "neutral"}
+                  >
+                    {d.tier === 0
+                      ? "Wajib / kritis"
+                      : d.tier === 1
+                        ? "Terjadwal"
+                        : "Fleksibel"}
+                  </StatusBadge>,
+                  money(d.minimum),
+                  <span key="s">
+                    <strong>
+                      {number(d.score)}
+                      {d.missing.length ? `–${number(d.maxScore)}` : ""} ·{" "}
+                      {d.label}
+                    </strong>
+                    <small className="cell-sub">
+                      {d.missing.length
+                        ? `Belum diisi: ${d.missing.join(", ")}`
+                        : "Semua faktor tersedia"}
+                    </small>
+                  </span>,
+                  money(d.suggested),
+                  money(d.shortfall),
+                  btn("debtPayment", "Tinjau bayar", { debtId: d.id }, "ghost"),
+                ],
+                d.creditor,
+              ),
+            ),
+            false,
+          )}
+          <details className="panel disclosure">
+            <summary>Dasar penilaian · aturan versi {s.rules.version}</summary>
+            <p>
+              Bobot urgensi / operasi / risiko / bunga / komitmen:{" "}
+              {s.rules.weights.join(" / ")}% dengan horizon {s.rules.horizon}{" "}
+              hari. Tier wajib didahulukan; skor tidak menghapus kewajiban
+              minimum. Faktor yang tidak diketahui menghasilkan rentang dan
+              status perlu konfirmasi. Setelah minimum cukup, pembayaran
+              tambahan hanya disarankan bila diizinkan dan semua faktor
+              tersedia.
+            </p>
+          </details>
+          {table(
+            "Hasil yang disimpan",
+            ["Tanggal", "Aturan", "Anggaran", "Kekurangan", "Sumber"],
+            [...s.runs]
+              .reverse()
+              .map((run) =>
+                row(run.id, [
+                  dateLabel(run.date),
+                  `v${run.rules.version}`,
+                  money(run.result.budget),
+                  money(run.result.shortfall),
+                  source(run.id),
+                ]),
+              ),
+          )}
+        </>
+      );
+      break;
+    }
+    case "reports":
+      content = <Reports state={s} filter={filter} query={query} role={role} />;
+      break;
+    case "settings":
+      content = (
+        <>
+          <div className="section-actions">
+            {btn("account", "Tambah akun")}
+            {btn("openingStock", "Stok awal produk")}
+            {btn("openingReceivable", "Piutang awal")}
+            {btn("period", "Verifikasi / kunci periode")}
+          </div>
+          <AccountSummary state={s} actualCash={actualCash} />
+          <div className="info-banner">
+            <ShieldCheck size={20} />
+            <span>
+              <strong>Kontrol akses pemilik & operator.</strong> Pengelolaan
+              anggota riil dilakukan melalui Supabase oleh administrator usaha.
+              Operator dibatasi di server dan database; tidak dapat mengubah
+              saldo awal, aturan, atau utang.
+            </span>
+          </div>
+          {table(
+            "Periode pelaporan",
+            ["Tanggal", "Status", "Alasan"],
+            s.periods.map((p) =>
+              row(p.id, [
+                dateLabel(p.date),
+                <StatusBadge
+                  key="s"
+                  tone={p.status === "locked" ? "warning" : "success"}
+                >
+                  {p.status === "locked" ? "Dikunci" : "Terverifikasi"}
+                </StatusBadge>,
+                p.reason,
+              ]),
+            ),
+          )}
+          {table(
+            "Jejak audit",
+            ["Waktu WIB", "Pengguna", "Tindakan", "Alasan", "Referensi"],
+            [...s.audit].reverse().map((a) =>
+              row(
+                a.id,
+                [
+                  new Intl.DateTimeFormat("id-ID", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Asia/Jakarta",
+                  }).format(new Date(a.timestamp)),
+                  a.role === "owner" ? "Pemilik" : "Operator",
+                  actionLabel(a.action),
+                  a.reason || "—",
+                  source(a.source),
+                ],
+                `${a.action} ${a.reason}`,
+              ),
+            ),
+          )}
+        </>
+      );
+      break;
+  }
+  return (
+    <>
+      <PageHeader title={title} description={description}>
+        {kind && <CommandButton kind={kind} state={s} label={label} />}
+      </PageHeader>
+      <div className="module-content">
+        {s.drafts.some(
+          (d) =>
+            d.status === "draft" &&
+            (d.kind === kind ||
+              (path === "settlements" &&
+                ["receipt", "reconcile"].includes(d.kind))),
+        ) && (
+          <section className="panel detail-panel">
+            <h2>Draf belum diposting</h2>
+            <p className="subtle">
+              Draf tidak mengubah stok, piutang, atau kas.
+            </p>
+            <div className="section-actions">
+              {s.drafts
+                .filter(
+                  (d) =>
+                    d.status === "draft" &&
+                    (d.kind === kind ||
+                      (path === "settlements" &&
+                        ["receipt", "reconcile"].includes(d.kind))),
+                )
+                .map((d) => (
+                  <CommandButton
+                    key={d.id}
+                    kind={d.kind}
+                    state={s}
+                    initial={{ ...d.payload, draftId: d.id }}
+                    variant="secondary"
+                    label={`Lanjutkan ${actionLabel(d.kind).toLowerCase()} · ${dateLabel(d.date)}`}
+                  />
+                ))}
+            </div>
+          </section>
+        )}
+        {content}
+        {path === "settings" && btn("accountPolicy", "Ubah perlindungan akun")}
+        {["materials", "production"].includes(path) &&
+          table(
+            "Riwayat pergerakan stok",
+            [
+              "Tanggal",
+              "Item / lot",
+              "Dari → tujuan",
+              "Kuantitas",
+              "Nilai pergerakan",
+              "Sumber",
+            ],
+            [...s.movements]
+              .filter(
+                (m) =>
+                  m.itemType ===
+                  (path === "materials" ? "material" : "product"),
+              )
+              .reverse()
+              .map((m) =>
+                row(
+                  m.id,
+                  [
+                    dateLabel(m.date),
+                    m.itemType === "material"
+                      ? s.materials.find((i) => i.id === m.itemId)?.name
+                      : `${ref(s, m.itemId)} · ${m.lotId.slice(0, 8)}`,
+                    `${locationLabel(s, m.from)} → ${locationLabel(s, m.to)}`,
+                    `${number(m.qty)} ${m.itemType === "material" ? s.materials.find((i) => i.id === m.itemId)?.unit : s.products.find((i) => i.id === m.itemId)?.unit}`,
+                    money(m.cost),
+                    source(m.source),
+                  ],
+                  `${m.itemId} ${m.from} ${m.to}`,
+                ),
+              ),
+          )}
+      </div>
+    </>
+  );
+}
+export function categoryLabel(category: string) {
+  return (
+    (
+      {
+        opening: "Saldo pembukaan",
+        receipt: "Setoran lapak",
+        purchase: "Pembelian bahan",
+        production: "Biaya langsung produksi",
+        transfer: "Transfer internal",
+        loan: "Penerimaan pinjaman",
+        debt_payment: "Pembayaran kewajiban",
+        capital: "Modal pemilik",
+        withdrawal: "Penarikan pemilik",
+        expense: "Beban operasional",
+        other_income: "Pendapatan lain",
+        recurring_payment: "Pembayaran tanggungan rutin",
+      } as Record<string, string>
+    )[category] ?? category
+  );
+}
+export function actionLabel(action: string) {
+  return (
+    (
+      {
+        product: "Katalog produk",
+        material: "Bahan baku",
+        outlet: "Data lapak",
+        account: "Akun / saldo awal",
+        openingMaterial: "Stok bahan awal",
+        openingStock: "Stok produk awal",
+        openingReceivable: "Piutang awal",
+        purchase: "Pembelian",
+        production: "Produksi",
+        delivery: "Pengiriman",
+        reconcile: "Rekonsiliasi",
+        receipt: "Setoran",
+        allocate: "Alokasi setoran",
+        cash: "Transaksi kas",
+        transfer: "Transfer",
+        pocket: "Alokasi pos",
+        debt: "Utang",
+        debtPayment: "Pembayaran utang",
+        plan: "Rencana",
+        cancelPlan: "Pembatalan rencana",
+        rules: "Konfigurasi",
+        priority: "Perhitungan prioritas",
+        period: "Periode",
+        reverseCash: "Pembalikan kas",
+        directSale: "Penjualan langsung",
+        recurringImport: "Ketetapan tanggungan pemilik",
+        recurringOwnerSchedule: "Jadwal pembayaran pemilik",
+        recurringDebtSync: "Hubungan tanggungan dan utang",
+        debtBalanceSet: "Saldo utang dikonfirmasi",
+        recurringRule: "Ketetapan tanggungan",
+        recurringSettle: "Tanggungan ditandai lunas",
+        recurringPay: "Realisasi tanggungan",
+        attendance: "Kehadiran Emy",
+        draft: "Simpan draf / simulasi",
+      } as Record<string, string>
+    )[action] ?? action
+  );
+}
+function locationLabel(s: State, location: string) {
+  return location.startsWith("outlet:")
+    ? (s.outlets.find((o) => o.id === location.slice(7))?.name ?? "Lapak")
+    : ((
+        {
+          warehouse: "Gudang",
+          production: "Produksi",
+          opening: "Pembukaan",
+          supplier: "Pemasok",
+          sold: "Terjual",
+          loss: "Rusak / hilang",
+        } as Record<string, string>
+      )[location] ?? location);
+}
+function Summary({
+  label,
+  value,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  danger?: boolean;
+}) {
+  return (
+    <div className={`summary-card ${danger ? "text-danger" : ""}`}>
+      <small>{label}</small>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+function AccountSummary({
+  state: s,
+  actualCash,
+  role = "owner",
+}: {
+  state: State;
+  actualCash: number;
+  role?: Role;
+}) {
+  return (
+    <div className="accounts-grid">
+      <div className="account-card account-total">
+        <Wallet size={19} />
+        <small>Total kas usaha saat ini</small>
+        <strong>{rupiah(actualCash)}</strong>
+        <span>Termasuk rekening & tabungan</span>
+      </div>
+      {s.accounts.map((a) => (
+        <div className="account-card" key={a.id}>
+          <Landmark size={18} />
+          <small>{a.name}</small>
+          <strong>{rupiah(balance(s, a.id))}</strong>
+          <span>
+            {role !== "owner"
+              ? "Alokasi dana dikelola pemilik"
+              : a.protected
+                ? "Dana terlindungi"
+                : `Dialokasikan ${rupiah(reserved(s, a.id))}`}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Budget({ state: s }: { state: State }) {
+  const p = priority(s, today());
+  const routine = recurringBudget(s, today(), s.rules.horizon);
+  return (
+    <section className="panel budget-panel">
+      <h2>
+        Dasar dana yang tersedia{" "}
+        <span className="subtle">
+          · saat ini, horizon {s.rules.horizon} hari
+        </span>
+      </h2>
+      <div className="budget-steps">
+        <div>
+          <small>Kas aktual</small>
+          <strong>{rupiah(p.cash)}</strong>
+        </div>
+        <span>−</span>
+        <div>
+          <small>Dana terlindungi neto</small>
+          <strong>{rupiah(p.protected)}</strong>
+        </div>
+        <span>−</span>
+        <div>
+          <small>Kebutuhan operasi</small>
+          <strong>{rupiah(p.operating)}</strong>
+        </div>
+        <span>=</span>
+        <div>
+          <small>Kas untuk utang</small>
+          <strong>{rupiah(p.budget)}</strong>
+        </div>
+      </div>
+      {p.operatingShortfall > 0 && (
+        <p className="text-danger">
+          Kebutuhan operasi belum tertutup {rupiah(p.operatingShortfall)}.
+        </p>
+      )}
+      <small className="subtle">
+        Pos pendanaan kebutuhan dibebankan satu kali. Cadangan produksi minimum
+        memperhitungkan rencana produksi yang sudah ada.
+      </small>
+      {s.recurringRules.length > 0 && (
+        <p className="inline-note">
+          Termasuk tanggungan kas {rupiah(routine.cash)}; potongan setoran{" "}
+          {rupiah(routine.offset)} tidak dikurangkan sebagai kas keluar kedua.{" "}
+          {routine.incomplete > 0
+            ? `${routine.incomplete} jadwal belum ditentukan; anggaran belum lengkap.`
+            : ""}{" "}
+          <Link className="text-link" href="/finance/recurring">
+            Tinjau tanggungan rutin →
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+function Reports({
+  state: s,
+  filter: rawFilter,
+  query,
+  role,
+}: {
+  state: State;
+  filter: ReportFilter;
+  query: Record<string, string | undefined>;
+  role: Role;
+}) {
+  const view = query.view ?? "profit",
+    f = applicableFilter(view, rawFilter),
+    r = report(s, f);
+  const tabs = [
+    ["profit", "Laba & rugi"],
+    ["cash", "Arus kas"],
+    ["sales", "Penjualan"],
+    ["production", "Produksi"],
+    ["returns", "Retur"],
+    ["receivables", "Piutang"],
+    ["debts", "Utang"],
+    ["savings", "Tabungan"],
+  ].filter(
+    ([view]) => role === "owner" || !["debts", "savings"].includes(view),
+  );
+  const qs = new URLSearchParams(
+    Object.entries(query).filter((e): e is [string, string] => Boolean(e[1])),
+  );
+  qs.set("from", f.from);
+  qs.set("to", f.to);
+  qs.set("view", view);
+  const link = (v: string) => {
+    const next = new URLSearchParams(qs);
+    next.set("view", v);
+    next.delete("page");
+    return `/reports?${next}`;
+  };
+  let headers: string[] = [],
+    rows: TableRow[] = [];
+  if (view === "profit" || view === "sales") {
+    headers = [
+      "Tanggal penjualan",
+      "Lapak / pelanggan",
+      "Produk",
+      "Qty",
+      "Omzet",
+      "HPP",
+      "Status",
+      "Sumber",
+    ];
+    rows = r.sales.map((x) => ({
+      id: x.id,
+      cells: [
+        dateLabel(x.date),
+        s.outlets.find((o) => o.id === x.outletId)?.name,
+        ref(s, x.productId),
+        `${x.qty} ${s.products.find((p) => p.id === x.productId)?.unit ?? ""}`,
+        money(x.amount),
+        money(x.cost),
+        <StatusBadge key="s" tone={x.estimated ? "warning" : "success"}>
+          {x.estimated ? "Estimasi biaya" : "Terverifikasi"}
+        </StatusBadge>,
+        source(x.source),
+      ],
+      search: ref(s, x.productId),
+    }));
+  } else if (view === "cash") {
+    headers = [
+      "Tanggal kas",
+      "Keterangan",
+      "Akun",
+      "Kategori",
+      "Nilai bertanda",
+      "Sumber",
+    ];
+    rows = r.ledger.map((x) => ({
+      id: x.id,
+      cells: [
+        dateLabel(x.date),
+        x.description,
+        s.accounts.find((a) => a.id === x.accountId)?.name,
+        categoryLabel(x.category),
+        money(x.amount),
+        source(x.source),
+      ],
+      search: x.description,
+    }));
+  } else if (view === "production") {
+    headers = ["Tanggal", "Batch", "Biaya", "Status", "Sumber"];
+    rows = s.batches
+      .filter(
+        (b) =>
+          b.date >= f.from &&
+          b.date <= f.to &&
+          (!f.productId ||
+            s.lots.some(
+              (l) => l.batchId === b.id && l.productId === f.productId,
+            )),
+      )
+      .map((b) => ({
+        id: b.id,
+        cells: [
+          dateLabel(b.date),
+          b.id.slice(0, 8),
+          money(b.totalCost),
+          b.estimated ? "Estimasi" : "Aktual",
+          source(b.id),
+        ],
+      }));
+  } else if (view === "returns") {
+    headers = [
+      "Rekonsiliasi",
+      "Lapak",
+      "Produk",
+      "Retur layak",
+      "Rusak",
+      "Sumber",
+    ];
+    rows = s.reconciliations
+      .filter((x) => x.date >= f.from && x.date <= f.to)
+      .flatMap((x) => {
+        const d = s.deliveries.find((d) => d.id === x.deliveryId);
+        if (f.outletId && d?.outletId !== f.outletId) return [];
+        return x.lines
+          .filter((l) => {
+            const dl = d?.lines.find((i) => i.id === l.lineId);
+            return (
+              !f.productId ||
+              s.lots.find((lot) => lot.id === dl?.lotId)?.productId ===
+                f.productId
+            );
+          })
+          .map((l) => {
+            const dl = d?.lines.find((i) => i.id === l.lineId),
+              lot = s.lots.find((lot) => lot.id === dl?.lotId);
+            return {
+              id: x.id + l.lineId,
+              search: `${s.outlets.find((o) => o.id === d?.outletId)?.name ?? ""} ${ref(s, lot?.productId ?? "")}`,
+              cells: [
+                dateLabel(x.date),
+                s.outlets.find((o) => o.id === d?.outletId)?.name,
+                ref(s, lot?.productId ?? ""),
+                l.returned,
+                l.damaged,
+                source(x.id),
+              ],
+            };
+          });
+      });
+  } else if (view === "receivables") {
+    headers = [
+      "Tanggal tagihan",
+      "Lapak",
+      "Nilai",
+      "Sisa piutang saat ini",
+      "Sumber",
+    ];
+    rows = s.sales
+      .filter(
+        (x) =>
+          x.date >= f.from &&
+          x.date <= f.to &&
+          (!f.outletId || x.outletId === f.outletId) &&
+          (!f.productId || x.productId === f.productId),
+      )
+      .map((x) => ({
+        id: x.id,
+        search: s.outlets.find((o) => o.id === x.outletId)?.name ?? "",
+        cells: [
+          dateLabel(x.date),
+          s.outlets.find((o) => o.id === x.outletId)?.name,
+          money(x.amount),
+          money(saleDue(s, x.id)),
+          source(x.source),
+        ],
+      }));
+  } else if (view === "debts") {
+    headers = [
+      "Kreditur",
+      "Sisa pokok saat ini",
+      "Bunga / biaya saat ini",
+      "Jatuh tempo",
+      "Sumber",
+    ];
+    rows = s.debts.map((d) => ({
+      id: d.id,
+      search: d.creditor,
+      cells: [
+        d.creditor,
+        money(d.principal),
+        money(d.interest + d.fees),
+        dateLabel(d.dueDate),
+        source(d.id),
+      ],
+    }));
+  } else if (view === "savings") {
+    headers = ["Akun tabungan", "Saldo saat ini", "Perlindungan"];
+    rows = s.accounts
+      .filter((a) => a.kind === "savings")
+      .map((a) => ({
+        id: a.id,
+        search: a.name,
+        cells: [
+          a.name,
+          money(balance(s, a.id)),
+          a.protected ? "Terlindungi" : "Fleksibel",
+        ],
+      }));
+  }
+  return (
+    <>
+      <div className="filter-tabs report-tabs">
+        {tabs.map(([v, l]) => (
+          <Link className={v === view ? "active" : ""} href={link(v)} key={v}>
+            {l}
+          </Link>
+        ))}
+      </div>
+      <div className="report-toolbar">
+        <DateFilter
+          filter={f}
+          path="/reports"
+          extra={
+            <>
+              <input type="hidden" name="view" value={view} />
+              {["profit", "sales", "returns", "receivables"].includes(view) && (
+                <select
+                  name="outlet"
+                  aria-label="Filter lapak"
+                  defaultValue={f.outletId ?? ""}
+                >
+                  <option value="">Semua lapak</option>
+                  {s.outlets.map((o) => (
+                    <option value={o.id} key={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {[
+                "profit",
+                "sales",
+                "returns",
+                "receivables",
+                "production",
+              ].includes(view) && (
+                <select
+                  name="product"
+                  aria-label="Filter produk"
+                  defaultValue={f.productId ?? ""}
+                >
+                  <option value="">Semua produk</option>
+                  {s.products.map((p) => (
+                    <option value={p.id} key={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {view === "cash" && (
+                <select
+                  name="account"
+                  aria-label="Filter akun"
+                  defaultValue={f.accountId ?? ""}
+                >
+                  <option value="">Semua akun</option>
+                  {s.accounts.map((a) => (
+                    <option value={a.id} key={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          }
+        />
+        <a className="button button-secondary" href={`/api/reports?${qs}`}>
+          <Download size={16} />
+          Ekspor CSV
+        </a>
+      </div>
+      {["profit", "sales"].includes(view) && (
+        <>
+          <div className="summary-grid">
+            <Summary label="Omzet terverifikasi" value={rupiah(r.revenue)} />
+            <Summary label="HPP terjual" value={rupiah(r.cost)} />
+            <Summary
+              label={
+                r.scoped
+                  ? "Kontribusi setelah HPP & kerusakan"
+                  : `Laba internal ${r.provisional ? "provisional" : "periode"}`
+              }
+              value={rupiah(r.profit)}
+            />
+          </div>
+          <div className="info-banner">
+            <CircleAlert size={18} />
+            <span>
+              Omzet memakai tanggal penjualan; kas memakai tanggal penerimaan.
+              Kerugian stok {rupiah(r.loss)}; beban operasi {rupiah(r.expense)};
+              pendapatan lain {rupiah(r.otherIncome)}.{" "}
+              {r.scoped
+                ? "Beban umum usaha tidak dialokasikan secara arbitrer ke lapak / SKU."
+                : ""}
+              {r.provisional
+                ? ` Masih ada ${r.pending.length} pengiriman terbuka, biaya estimasi, atau ${r.unclassifiedPayments.length} pembayaran tanggungan perlu klasifikasi. Laba belum final.`
+                : ""}
+            </span>
+          </div>
+        </>
+      )}
+      {["debts", "savings"].includes(view) && (
+        <p className="inline-note">
+          Laporan posisi saldo saat ini; filter periode tidak mengubah saldo
+          menjadi posisi historis.
+        </p>
+      )}
+      <DataTable
+        title={tabs.find(([v]) => v === view)?.[1] ?? "Laporan"}
+        path="/reports"
+        query={query}
+        columns={headers}
+        rows={rows}
+      />
+    </>
+  );
+}
+function RecordDetail({
+  state: s,
+  id,
+  role,
+}: {
+  state: State;
+  id: string;
+  role: Role;
+}) {
+  const outlet = s.outlets.find((o) => o.id === id),
+    receipt = s.receipts.find((r) => r.id === id),
+    delivery = s.deliveries.find((d) => d.id === id),
+    batch = s.batches.find((b) => b.id === id),
+    debt = s.debts.find((d) => d.id === id),
+    run = s.runs.find((r) => r.id === id),
+    op = s.operations.find((o) => o.id === id);
+  const exists =
+    collections.some((k) => s[k].some((r) => r.id === id)) ||
+    s.ledger.some((e) => e.source === id) ||
+    s.sales.some((x) => x.source === id);
+  if (!exists) notFound();
+  if (debt && role !== "owner") notFound();
+  const title =
+    outlet?.name ??
+    debt?.creditor ??
+    (delivery
+      ? "Rincian pengiriman"
+      : batch
+        ? "Rincian produksi"
+        : run
+          ? "Hasil prioritas tersimpan"
+          : `Rincian ${op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+  const sales = s.sales.filter((x) =>
+    outlet
+      ? x.outletId === outlet.id
+      : delivery
+        ? s.reconciliations.some(
+            (r) => r.deliveryId === delivery.id && r.id === x.source,
+          )
+        : x.source === id,
+  );
+  const cash = s.ledger.filter((x) =>
+    outlet
+      ? s.receipts.some(
+          (r) => r.outletId === outlet.id && r.source === x.source,
+        )
+      : x.source === (receipt?.source ?? id),
+  );
+  const linkedDeliveries = outlet
+    ? s.deliveries.filter((d) => d.outletId === outlet.id)
+    : delivery
+      ? [delivery]
+      : [];
+  const btn = (
+    kind: string,
+    label: string,
+    initial: Record<string, unknown> = {},
+  ) => <CommandButton kind={kind} label={label} state={s} initial={initial} />;
+  return (
+    <>
+      <Link
+        href={
+          outlet
+            ? "/outlets"
+            : debt
+              ? "/finance/debts"
+              : delivery
+                ? "/distribution"
+                : batch
+                  ? "/production"
+                  : "/finance/transactions"
+        }
+        className="back-link"
+      >
+        <ArrowLeft size={16} />
+        Kembali ke daftar
+      </Link>
+      <PageHeader
+        title={title}
+        description={
+          debt
+            ? "Saldo dan riwayat pembayaran."
+            : outlet
+              ? "Pengiriman, setoran, dan piutang."
+              : "Rincian dan riwayat transaksi."
+        }
+      >
+        {outlet
+          ? btn("receipt", "Catat setoran", { outletId: outlet.id })
+          : debt &&
+              debt.status !== "settled" &&
+              (debt.balanceKnown === false || debtBalance(debt) > 0)
+            ? btn("debtPayment", "Catat pembayaran", { debtId: debt.id })
+            : delivery && delivery.lines.some((l) => remainingQty(l) > 0)
+              ? btn("reconcile", "Rekonsiliasi", {
+                  deliveryId: delivery.id,
+                  salesDate: delivery.date,
+                })
+              : null}
+      </PageHeader>
+      {outlet && (
+        <>
+          <div className="summary-grid">
+            <Summary
+              label="Piutang saat ini"
+              value={rupiah(outletDue(s, outlet.id))}
+            />
+            <Summary
+              label="Setoran belum dialokasikan"
+              value={rupiah(
+                sum(
+                  s.receipts
+                    .filter((r) => r.outletId === outlet.id)
+                    .map((r) => receiptFree(s, r.id)),
+                ),
+              )}
+            />
+            <Summary
+              label="Kesepakatan setor"
+              value={outlet.schedule || "Perlu konfirmasi"}
+            />
+          </div>
+          <div className="section-actions">
+            {btn("delivery", "Buat pengiriman", { outletId: outlet.id })}
+            {btn("outlet", "Ubah lapak & harga", outlet)}
+          </div>
+        </>
+      )}
+      {debt && (
+        <>
+          <div className="summary-grid">
+            <Summary
+              label="Sisa pokok"
+              value={
+                debt.balanceKnown === false
+                  ? "Belum diisi"
+                  : rupiah(debt.principal)
+              }
+            />
+            <Summary
+              label="Bunga + biaya terutang"
+              value={
+                debt.balanceKnown === false
+                  ? "Belum diisi"
+                  : rupiah(debt.interest + debt.fees)
+              }
+            />
+            <Summary
+              label="Minimum kewajiban"
+              value={rupiah(
+                priority(s, today()).rows.find((r) => r.id === debt.id)
+                  ?.minimum ?? 0,
+              )}
+            />
+          </div>
+          <div className="section-actions">
+            {debt.balanceKnown === false &&
+              debt.status !== "settled" &&
+              btn("debtBalanceSet", "Isi saldo utang", { debtId: debt.id })}
+            {s.recurringRules.some((r) => r.debtId === debt.id) && (
+              <Link
+                href="/finance/recurring"
+                className="button button-secondary"
+              >
+                Lihat jadwal tanggungan
+              </Link>
+            )}
+          </div>
+          <details className="panel detail-panel disclosure">
+            <summary>Rincian utang</summary>
+            <p>Jatuh tempo: {dateLabel(debt.dueDate)}</p>
+            <p>{debt.terms || "Ketentuan belum dikonfirmasi."}</p>
+            <p>
+              {debt.criticalReason ||
+                "Tidak ada bukti risiko kritis yang dicatat."}
+            </p>
+            <p>
+              Biaya bunga, risiko, dampak, dan komitmen yang belum diketahui
+              tetap ditandai perlu konfirmasi.
+            </p>
+          </details>
+          <DataTable
+            title="Pembayaran kewajiban ini"
+            columns={["Tanggal", "Nominal", "Pokok", "Bunga / biaya", "Sumber"]}
+            path={`/finance/debts/${id}`}
+            rows={s.debtPayments
+              .filter((p) => p.debtId === id)
+              .map((p) => ({
+                id: p.id,
+                cells: [
+                  dateLabel(p.date),
+                  money(p.amount),
+                  p.allocation === "pending"
+                    ? "Belum dirinci"
+                    : money(p.principal),
+                  p.allocation === "pending" ? "—" : money(p.interest + p.fees),
+                  source(p.source ?? p.id),
+                ],
+              }))}
+          />
+        </>
+      )}
+      {batch && (
+        <>
+          <div className="summary-grid">
+            <Summary
+              label="Total biaya batch"
+              value={rupiah(batch.totalCost)}
+            />
+            <Summary label="Biaya langsung" value={rupiah(batch.directCost)} />
+            <Summary
+              label="Status biaya"
+              value={batch.estimated ? "Estimasi" : "Aktual"}
+            />
+          </div>
+          <DataTable
+            title="Bahan terpakai"
+            path={`/production/${id}`}
+            columns={["Bahan", "Kuantitas", "Biaya historis"]}
+            rows={batch.inputs.map((l, i) => ({
+              id: String(i),
+              cells: [
+                s.materials.find((m) => m.id === l.materialId)?.name,
+                `${l.qty} ${s.materials.find((m) => m.id === l.materialId)?.unit}`,
+                money(l.cost),
+              ],
+            }))}
+          />
+          <DataTable
+            title="Hasil dan biaya lot"
+            path={`/production/${id}`}
+            columns={[
+              "Produk / lot",
+              "Output",
+              "Siap",
+              "Total biaya",
+              "Layak sampai",
+            ]}
+            rows={s.lots
+              .filter((l) => l.batchId === id)
+              .map((l) => ({
+                id: l.id,
+                cells: [
+                  `${ref(s, l.productId)} · ${l.id.slice(0, 8)}`,
+                  l.qty,
+                  l.ready,
+                  money(l.totalCost),
+                  dateLabel(l.expiresOn),
+                ],
+              }))}
+          />
+        </>
+      )}
+      {linkedDeliveries.map((d) => (
+        <DataTable
+          key={d.id}
+          title={`Pengiriman ${dateLabel(d.date)} · ${deliveryStatus(d)}`}
+          columns={[
+            "Produk / lot",
+            "Kirim",
+            "Terjual",
+            "Retur layak",
+            "Rusak",
+            "Sisa",
+            "Harga snapshot",
+          ]}
+          path={`/distribution/${d.id}`}
+          rows={d.lines.map((l) => ({
+            id: l.id,
+            cells: [
+              `${ref(s, s.lots.find((x) => x.id === l.lotId)?.productId ?? "")} · ${l.lotId.slice(0, 8)}`,
+              l.qty,
+              l.sold,
+              l.returned,
+              l.damaged,
+              remainingQty(l),
+              money(l.price),
+            ],
+          }))}
+        />
+      ))}
+      {sales.length > 0 && (
+        <DataTable
+          title="Penjualan & piutang"
+          columns={[
+            "Tanggal penjualan",
+            "Produk",
+            "Jumlah",
+            "Omzet",
+            "HPP",
+            "Sisa piutang",
+            "Sumber",
+          ]}
+          path={`/records/${id}`}
+          rows={sales.map((x) => ({
+            id: x.id,
+            cells: [
+              dateLabel(x.date),
+              ref(s, x.productId),
+              x.qty,
+              money(x.amount),
+              money(x.cost),
+              money(saleDue(s, x.id)),
+              source(x.source),
+            ],
+          }))}
+        />
+      )}
+      {cash.length > 0 && (
+        <DataTable
+          title="Dampak ledger kas"
+          columns={["Tanggal kas", "Akun", "Kategori", "Nominal"]}
+          path={`/records/${id}`}
+          rows={cash.map((x) => ({
+            id: x.id,
+            cells: [
+              dateLabel(x.date),
+              s.accounts.find((a) => a.id === x.accountId)?.name,
+              categoryLabel(x.category),
+              money(x.amount),
+            ],
+          }))}
+        />
+      )}
+      {s.recurringPayments.some((p) => p.source === id) && (
+        <DataTable
+          title="Realisasi tanggungan"
+          path={`/records/${id}`}
+          columns={["Tanggal", "Tanggungan", "Nominal", "Metode"]}
+          rows={s.recurringPayments
+            .filter((p) => p.source === id)
+            .map((p) => ({
+              id: p.id,
+              cells: [
+                dateLabel(p.date),
+                s.recurringCharges.find((c) => c.id === p.chargeId)?.name ??
+                  s.recurringRules.find((r) => r.id === p.ruleId)?.name ??
+                  "Tanggungan pemilik",
+                money(p.amount),
+                p.method === "outlet_offset"
+                  ? "Potongan setoran · tidak ada kas keluar"
+                  : "Pembayaran kas terpisah",
+              ],
+            }))}
+        />
+      )}
+      {run && (
+        <>
+          <div className="summary-grid">
+            <Summary
+              label={`Anggaran · aturan v${run.rules.version}`}
+              value={rupiah(run.result.budget)}
+            />
+            <Summary label="Minimum" value={rupiah(run.result.minimum)} />
+            <Summary label="Kekurangan" value={rupiah(run.result.shortfall)} />
+          </div>
+          <DataTable
+            title="Snapshot rekomendasi"
+            path={`/records/${id}`}
+            columns={["Kreditur", "Alasan", "Skor", "Saran", "Kurang"]}
+            rows={run.result.rows.map((r) => ({
+              id: r.id,
+              cells: [
+                r.creditor,
+                r.reasons.join(" · "),
+                `${r.score}–${r.maxScore}`,
+                money(r.suggested),
+                money(r.shortfall),
+              ],
+            }))}
+          />
+        </>
+      )}
+      {!outlet &&
+        !debt &&
+        !batch &&
+        !delivery &&
+        !run &&
+        sales.length === 0 &&
+        cash.length === 0 && (
+          <section className="panel detail-panel">
+            <ClipboardList size={24} />
+            <h2>Catatan sumber</h2>
+            <p>
+              {op ? actionLabel(op.type) : "Perubahan data master / alokasi"} ·{" "}
+              {dateLabel(op?.date ?? today())}
+            </p>
+            <p>Referensi ini tidak menimbulkan omzet atau arus kas tambahan.</p>
+          </section>
+        )}
+      {op && (
+        <div className="inline-note">
+          Diposting{" "}
+          {new Intl.DateTimeFormat("id-ID", {
+            dateStyle: "long",
+            timeStyle: "short",
+            timeZone: "Asia/Jakarta",
+          }).format(new Date(op.timestamp))}
+          {op.reversedBy ? " · Telah dibalik melalui koreksi berjejak." : ""}
+        </div>
+      )}
+    </>
+  );
+}

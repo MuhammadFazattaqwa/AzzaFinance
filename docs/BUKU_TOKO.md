@@ -1,0 +1,64 @@
+# Buku toko dan contoh produksi
+
+Penyesuaian berdasarkan dua foto dan konfirmasi pengguna:
+
+- Notasi `50−1` berarti **50 barang dikirim, 1 barang retur**.
+- Kolom uang **Kembali dihilangkan**, karena tidak digunakan.
+- Produk, harga jual, bahan/pos biaya, dan template jumlah produksi dimasukkan sebagai master data atas permintaan pemilik; tidak dimasukkan sebagai transaksi usaha riil.
+- Daftar 21 nama lapak sudah dikoreksi pemilik. Produk keempat dikonfirmasi sebagai **Tahu Topping Biji**, harga Rp1.800. Produk Martabak pada buku tidak otomatis diasumsikan sama dengan produk ini.
+
+## Master data dan template pemilik
+
+Perintah `npm.cmd run db:catalog-setup` menyimpan empat produk, sembilan bahan/pos biaya dengan harga acuan, 21 lapak, dan **Template produksi Azza Snack**. Jalankan setelah konfigurasi Supabase, bootstrap usaha, dan setup tanggungan. Opsi `-- --dry-run` memvalidasi rencana tanpa menyimpan. Perintah bisa diulang untuk melanjutkan impor terputus; penanda operasi mencegah duplikasi dan menjaga perubahan pemilik setelah impor.
+
+| Produk | Jumlah dalam template | Harga jual per unit |
+|---|---:|---:|
+| Tahu Bakso | 300 | Rp2.200 |
+| Tahu Topping | 14 | Rp11.000 |
+| Tahu Cabai | 80 | Rp4.500 |
+| Tahu Topping Biji | 80 | Rp1.800 |
+
+Bahan/pos biaya mengikuti tabel: Tahu Putih, Tahu Pong, Plastik + saus, Minyak, LPG, Gilingan, FC dll., T. Ayam, dan Cabai. Harga acuan di menu **Bahan** adalah patokan perhitungan, terpisah dari biaya rata-rata persediaan berdasarkan pembelian aktual. Stok dan nilai persediaan awal tetap nol. Satuan sementara `unit` mengikuti tabel yang tidak mencantumkan kg/liter/kemasan. Gunakan **Ubah** untuk menetapkan satuan sebenarnya sebelum mencatat persediaan atau pemakaian; satuan bahan yang sudah dipakai tidak dapat diganti.
+
+Lapak sesuai urutan konfirmasi: SUWARNO, PAK AS AD, PAK SALIM, MAMAT, PAK FAIZIN, MBAK TRI, MAS ARIP, MBAK NUR, DIVA, LUTFI, PAK TRIS, WAFA, MBAK SAROH, MAMA TITIK, MBAK IDA, MAS TOLE, PAK AMIK, ABA DEDEN, PAK LUGIK, MBAK SANAH, SHELY. MAMA TITIK memakai identitas catatan yang sudah ada agar hubungan potongan setoran tetap utuh.
+
+## Kalkulator produksi
+
+Menu Produksi → **Kalkulator & contoh produksi**, atau `/production/calculator`.
+
+Template tersimpan terbaru langsung dibuka saat masuk kalkulator. Jumlah dan harga dapat diubah, disimpan, lalu dibuka kembali. Server memvalidasi isian dan menghitung ulang ringkasannya. Template tidak memposting produksi, mengurangi stok, menambah omzet aktual, atau menggerakkan kas.
+
+| Angka contoh | Nilai |
+|---|---:|
+| Potensi omzet semua hasil produksi | Rp1.318.000 |
+| Pembelian bahan contoh | Rp877.500 |
+| Biaya bahan jika seluruh contoh dipakai dalam satu siklus | Rp877.500 |
+| Surplus jika seluruh hasil terjual dan tidak ada biaya tambahan | Rp440.500 |
+| Simulasi 30 siklus dengan hasil dan biaya identik | Rp13.215.000 |
+
+Jumlah siklus dapat diubah. Angka bulanan merupakan simulasi bersyarat, bukan hasil aktual atau jaminan penjualan. Jika asumsi seluruh hasil terjual dinonaktifkan, surplus tidak ditampilkan sebagai angka pasti.
+
+Pembelian bahan dan bahan terpakai dipisahkan: misalnya kemasan dibeli 5 unit penggunaan dengan harga Rp20.000 per unit, lalu dipakai 1 unit. Total pembelian Rp100.000, biaya terpakai Rp20.000, dan nilai bahan tersisa Rp80.000. Satuan pada kalkulator mengikuti isian pengguna; tidak ada konversi unit atau alokasi biaya antar-SKU yang ditebak.
+
+## Buku toko harian
+
+Buka **Buku toko harian** di navigasi atau `/daily-book`.
+
+1. Pilih **Tanggal kirim barang** dan **Tanggal uang diterima**. Kedua tanggal boleh berbeda, misalnya kirim Senin dan setoran Selasa pagi.
+2. Setiap toko menampilkan jenis barang beserta jumlah kirim, terjual, retur, rusak dan sisa yang masih di toko. Jumlah per SKU/satuan disajikan terpisah.
+3. Nilai terjual menggunakan harga snapshot pengiriman dan laporan penjualan yang telah dikonfirmasi. Pengiriman yang belum selesai tidak dianggap seluruhnya terjual.
+4. Uang setoran memakai receipt pada tanggal kas terpilih dan dihitung **sekali per toko**, meskipun satu toko menerima beberapa pengiriman atau produk.
+5. Piutang kiriman ini adalah tagihan sah atas pengiriman yang dipilih dikurangi alokasi pembayaran sampai saat ini. Setoran dapat membayar tagihan lama atau belum dialokasikan, sehingga selisih omzet dan setoran tidak otomatis menjadi piutang baru.
+6. Filter nama/toko juga berlaku pada CSV. Tampilan HP memakai kartu toko; desktop memakai matriks jenis barang dan setoran.
+
+Nilai Rupiah di setiap jenis barang adalah **nilai penjualan terkonfirmasi jenis tersebut**, bukan pembagian setoran tunai. Uang setoran yang diterima sekaligus dari satu toko tetap dicatat pada tingkat toko; tidak dibagi secara arbitrer ke berbagai produk.
+
+## Isian cepat retur
+
+Pada dialog retur/setoran, setelah mengisi retur dan rusak, pengguna dapat mengonfirmasi **Laporan barang lengkap, tidak ada sisa di toko**. Hanya setelah konfirmasi tersebut:
+
+`Terjual baru = barang belum selesai − retur layak − rusak`, dengan sisa di toko nol.
+
+Contoh 50 dikirim, 1 retur layak, 0 rusak → 49 terjual. Harga Rp2.200 menghasilkan penjualan terkonfirmasi Rp107.800. Uang yang benar-benar diterima tetap dicatat terpisah; jika setoran Rp100.000 dan tidak ada transaksi/alokasi lain, sisa piutang Rp7.800.
+
+Jika laporan belum lengkap atau masih ada barang dititipkan, jangan aktifkan konfirmasi lengkap: isi penjualan yang diketahui serta sisa secara manual. Barang retur masuk stok hanya setelah dinyatakan layak dan belum kedaluwarsa. Kerusakan/kehilangan dicatat terpisah; stok negatif dan jumlah melebihi sisa ditolak server.

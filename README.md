@@ -1,0 +1,55 @@
+# Azza Finance
+
+Aplikasi operasional Azza Snack: produksi, distribusi, setoran/retur, kas, tabungan, tanggungan dan utang. Next.js, TypeScript, Tailwind CSS dan Supabase. Antarmuka Bahasa Indonesia, Rupiah bulat, tanggal usaha Asia/Jakarta.
+
+## Mulai
+
+Gunakan Node.js 24 atau lebih baru. Pada PowerShell gunakan `npm.cmd`.
+
+1. Isi [`.env.local`](.env.local) memakai [template](.env.example). File ini diabaikan Git. Aplikasi hanya menggunakan Supabase.
+2. Ikuti [panduan setup AzzaFinance](docs/SUPABASE_SETUP.md) untuk tujuh migrasi, akun pemilik dan konfigurasi autentikasi.
+3. Jalankan:
+
+```powershell
+npm.cmd ci
+npm.cmd run db:check
+npm.cmd run db:bootstrap
+npm.cmd run db:owner-setup
+npm.cmd run db:catalog-setup
+npm.cmd run dev
+```
+
+Buka http://127.0.0.1:3000. `db:bootstrap` membuat usaha kosong untuk UUID pemilik di `.env.local`; perintah ini dapat diulang tanpa membuat usaha baru untuk pemilik yang sudah terdaftar. `db:owner-setup` menerapkan 17 tanggungan dan jadwal yang dikonfirmasi. `db:catalog-setup` menyimpan produk/harga, bahan/harga acuan, 21 lapak dan template produksi sesuai konfirmasi pemilik. Keduanya tidak membuat saldo awal, stok atau pembayaran. Setelah masuk, isi akun, saldo awal dan persediaan yang benar. Lihat [rincian katalog dan template](docs/BUKU_TOKO.md).
+
+## Database
+
+[supabase/migrations](supabase/migrations) adalah sumber migrasi. Untuk **proyek yang masih kosong**, [supabase/setup.sql](supabase/setup.sql) menggabungkan ketujuh migrasi dalam satu transaksi untuk SQL Editor. Jangan jalankan bundle ini pada database yang sudah berisi tabel aplikasi. Perbarui bundle setelah perubahan migrasi dengan `npm.cmd run db:sql`.
+
+Key server menggunakan `SUPABASE_SECRET_KEY`; `SUPABASE_SERVICE_ROLE_KEY` didukung untuk proyek lama. Keduanya tidak boleh memakai awalan `NEXT_PUBLIC_`. Mutasi melewati autentikasi, keanggotaan usaha, validasi domain, pemeriksaan revisi, dan RPC atomik. Saldo kas, stok, harga historis dan transaksi terposting memiliki pengaman database. Tidak ada login pintasan, SQLite atau seed transaksi fiktif.
+
+Menu Rencana Dana telah dihapus. Migrasi ketujuh mengarsipkan rencana lama dan memblokir pembuatan baru; referensi historis tetap dipertahankan untuk audit.
+
+## Alur kerja
+
+- Bahan → pembelian → produksi dan biaya batch → stok jadi → distribusi.
+- Buku toko/setoran → jumlah terjual, retur layak, kerusakan dan sisa → kas diterima dan piutang.
+- Tanggungan → **Bayar → nominal/tanggal/sumber dana → Cek ulang → Simpan**. Pembayaran dan catatan utang terkait memakai satu transaksi kas.
+- Laporan → periode, sumber transaksi dan ekspor CSV. Laba tetap sementara bila rekonsiliasi, biaya atau rincian kewajiban belum lengkap.
+
+Lihat [buku toko](docs/BUKU_TOKO.md), [tanggungan](docs/TANGGUNGAN_RUTIN.md) dan [status implementasi](STATUS.md) untuk batas kemampuan yang masih perlu diselesaikan sebelum penggunaan produksi penuh.
+
+## Pemeriksaan
+
+```powershell
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:e2e
+```
+
+Unit/integrasi menggunakan data uji sementara dan PostgreSQL tertanam; tidak mengubah database Supabase asli. Pengujian browser memeriksa halaman masuk, akses anonim dan penolakan login pintasan. Pengujian menu setelah autentikasi memerlukan `AZZA_E2E_EMAIL`/`AZZA_E2E_PASSWORD` untuk akun pengujian Supabase dan hanya membaca halaman. Alur transaksi pada Supabase hosted perlu divalidasi setelah konfigurasi tersedia.
+
+Pengujian editor tanggungan memakai komponen produksi dan mesin domain di memori, tanpa autentikasi pintasan atau penulisan Supabase. Untuk menjalankannya tanpa server Next.js, set `AZZA_UI_ONLY=true`, lalu jalankan `npm.cmd run test:e2e -- rule-editor.spec.ts`.
+
+Untuk produksi, jalankan build lalu `npm.cmd start`; atur URL publik dan redirect Auth sesuai domain aplikasi. Jangan menganggap aplikasi sudah terhubung hanya karena halaman login tampil.

@@ -1,0 +1,731 @@
+import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { emptyState, type Actor, type State } from "@/lib/domain/types";
+import { execute } from "@/lib/domain/engine";
+import { today, addDays } from "@/lib/formatting";
+import {
+  ownerCatalogTargets,
+  catalogCommand,
+  assertCatalogOnly,
+} from "@/features/production/owner-catalog";
+let db: PGlite;
+const owner = randomUUID(),
+  other = randomUUID(),
+  operator = randomUUID(),
+  business = randomUUID(),
+  second = randomUUID();
+const actor: Actor = { id: owner, businessId: business, role: "owner" };
+let state: State = emptyState(business);
+const date = addDays(today(), -1);
+async function commit(
+  next: State,
+  previousRevision = state.revision,
+  actorId = owner,
+) {
+  await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+    business,
+    actorId,
+    previousRevision,
+    JSON.stringify(next),
+  ]);
+}
+async function post(command: Record<string, unknown>) {
+  const r = execute(state, { date, key: randomUUID(), ...command }, actor);
+  await commit(r.state);
+  state = r.state;
+  return r.sourceId;
+}
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(
+    "create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key); create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid; $$; grant usage on schema auth to authenticated,service_role;grant execute on function auth.uid() to authenticated,service_role;",
+  );
+  await db.exec(
+    readFileSync("supabase/migrations/202612290001_foundation.sql", "utf8"),
+  );
+  await db.exec(
+    readFileSync("supabase/migrations/202612290003_bootstrap.sql", "utf8"),
+  );
+  await db.exec(
+    readFileSync("supabase/migrations/202612290004_recurring.sql", "utf8"),
+  );
+  await db.exec(
+    readFileSync(
+      "supabase/migrations/202612290005_recurring_schedules.sql",
+      "utf8",
+    ),
+  );
+  await db.exec(
+    readFileSync(
+      "supabase/migrations/202612300006_linked_debt_payments.sql",
+      "utf8",
+    ),
+  );
+  await db.exec(
+    readFileSync(
+      "supabase/migrations/202612300007_retire_fund_plans.sql",
+      "utf8",
+    ),
+  );
+  await db.query("insert into auth.users(id) values($1),($2),($3)", [
+    owner,
+    other,
+    operator,
+  ]);
+  await db.query("select public.bootstrap_business($1,$2,$3)", [
+    business,
+    owner,
+    "Azza uji",
+  ]);
+  await db.query("select public.bootstrap_business($1,$2,$3)", [
+    second,
+    other,
+    "Usaha lain",
+  ]);
+  await db.query("insert into public.memberships values($1,$2,'operator')", [
+    business,
+    operator,
+  ]);
+});
+afterAll(async () => {
+  await db?.close();
+});
+describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("round-trips the confirmed catalog and template without cash or stock", async () => {
+    const catalogBusiness = randomUUID(),
+      catalogOwner = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [catalogOwner]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      catalogBusiness,
+      catalogOwner,
+      "Katalog uji",
+    ]);
+    const catalogActor = {
+      ...actor,
+      id: catalogOwner,
+      businessId: catalogBusiness,
+    };
+    let catalog = emptyState(catalogBusiness);
+    for (const target of ownerCatalogTargets()) {
+      const command = catalogCommand(catalog, target, date);
+      if (!command) continue;
+      const next = execute(catalog, command, catalogActor).state;
+      assertCatalogOnly(catalog, next);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        catalogBusiness,
+        catalogOwner,
+        catalog.revision,
+        JSON.stringify(next),
+      ]);
+      catalog = next;
+    }
+    const read = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [catalogBusiness, catalogOwner],
+    );
+    const stored = read.rows[0].state;
+    expect(stored.products).toEqual(catalog.products);
+    expect(stored.materials).toEqual(catalog.materials);
+    expect(stored.outlets).toEqual(catalog.outlets);
+    expect(stored.drafts).toEqual(catalog.drafts);
+    expect(stored.materials[0]).toMatchObject({
+      referencePrice: 1250,
+      qty: "0",
+      value: 0,
+    });
+    expect(stored.ledger).toEqual([]);
+    expect(stored.movements).toEqual([]);
+    expect(
+      ownerCatalogTargets().every(
+        (t) => catalogCommand(stored, t, date) === null,
+      ),
+    ).toBe(true);
+  });
+  it("rejects new fund plans at the database boundary", async () => {
+    const result = execute(
+      state,
+      {
+        type: "plan",
+        date,
+        key: randomUUID(),
+        name: "Retired plan",
+        amount: 1000,
+        category: "operating",
+        mandatory: true,
+        debtId: "",
+        pocketId: "",
+      },
+      actor,
+    );
+    await expect(commit(result.state)).rejects.toThrow("fund_plans_removed");
+    expect(state.plans).toHaveLength(0);
+  });
+  it("applies migration and atomically posts account + opening ledger", async () => {
+    const id = await post({
+      type: "account",
+      name: "Kas",
+      kind: "cash",
+      protected: false,
+      opening: 1000000,
+    });
+    const rows = await db.query<{ sum: string }>(
+      "select sum(amount) from public.ledger_entries where account_id=$1",
+      [id],
+    );
+    expect(Number(rows.rows[0].sum)).toBe(1000000);
+    const read = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [business, owner],
+    );
+    expect(read.rows[0].state.revision).toBe(1);
+    expect(read.rows[0].state.accounts[0].name).toBe("Kas");
+  });
+  it("rejects stale versions without partial writes", async () => {
+    const before = state.revision,
+      next = execute(
+        state,
+        {
+          type: "material",
+          name: "Tahu",
+          unit: "pcs",
+          date,
+          key: randomUUID(),
+        },
+        actor,
+      ).state;
+    await expect(commit(next, before - 1)).rejects.toThrow("revision_conflict");
+    const count = await db.query<{ count: string }>(
+      "select count(*) from public.materials where business_id=$1",
+      [business],
+    );
+    expect(Number(count.rows[0].count)).toBe(0);
+  });
+  it("rolls back linked account and ledger rows if a database constraint fails", async () => {
+    const result = execute(
+      state,
+      {
+        type: "account",
+        name: "Invalid",
+        kind: "cash",
+        protected: false,
+        opening: 100,
+        date,
+        key: randomUUID(),
+      },
+      actor,
+    );
+    result.state.ledger.at(-1)!.amount = -100;
+    await expect(commit(result.state)).rejects.toThrow("negative_cash_balance");
+    const accounts = await db.query<{ count: string }>(
+      "select count(*) from public.accounts",
+    );
+    expect(Number(accounts.rows[0].count)).toBe(1);
+    const rev = await db.query<{ revision: number }>(
+      "select revision from public.businesses where id=$1",
+      [business],
+    );
+    expect(Number(rev.rows[0].revision)).toBe(state.revision);
+  });
+  it("persists the production → distribution → reconciliation → cash vertical slice", async () => {
+    const accountId = state.accounts[0].id,
+      product = await post({
+        type: "product",
+        name: "Tahu Bakso",
+        unit: "pcs",
+        price: 2200,
+      }),
+      material = await post({
+        type: "material",
+        name: "Bahan",
+        unit: "siklus",
+      }),
+      outlet = await post({
+        type: "outlet",
+        name: "Lapak",
+        contact: "",
+        schedule: "",
+        prices: {},
+      });
+    await post({
+      type: "purchase",
+      supplier: "Pemasok",
+      credit: false,
+      accountId,
+      dueDate: "",
+      lines: [{ materialId: material, qty: "5", amount: 100000 }],
+    });
+    await post({
+      type: "production",
+      inputs: [{ materialId: material, qty: "5" }],
+      outputs: [
+        { productId: product, qty: 100, cost: 100000, expiresOn: today() },
+      ],
+      directCost: 0,
+      estimated: false,
+      note: "",
+    });
+    const delivery = await post({
+      type: "delivery",
+      outletId: outlet,
+      lines: [{ lotId: state.lots[0].id, qty: 100, price: 2200 }],
+      note: "",
+    });
+    await post({
+      type: "reconcile",
+      date: today(),
+      deliveryId: delivery,
+      salesDate: date,
+      receiptDate: today(),
+      lines: [
+        {
+          lineId: state.deliveries[0].lines[0].id,
+          sold: 85,
+          returned: 12,
+          damaged: 3,
+          remaining: 0,
+          saleable: true,
+        },
+      ],
+      receipt: 150000,
+      accountId,
+      note: "",
+    });
+    const results = await db.query<{ amount: string; cost: string }>(
+      "select amount,cost from public.sales",
+    );
+    expect(Number(results.rows[0].amount)).toBe(187000);
+    expect(Number(results.rows[0].cost)).toBe(85000);
+    const line = await db.query<{
+      sold: string;
+      returned: string;
+      damaged: string;
+    }>("select sold,returned,damaged from public.distribution_lines");
+    expect(Number(line.rows[0].returned)).toBe(12);
+    const inputs = await db.query<{ count: string }>(
+      "select count(*) from public.production_inputs",
+    );
+    expect(Number(inputs.rows[0].count)).toBe(1);
+    const read = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [business, owner],
+    );
+    expect(read.rows[0].state).toEqual({
+      ...state,
+      businessName: state.businessName,
+    });
+  });
+  it("database rejects mutation of posted sales and cross-business foreign keys", async () => {
+    const bad = execute(
+      state,
+      {
+        type: "material",
+        date: today(),
+        key: randomUUID(),
+        name: "Uji",
+        unit: "pcs",
+      },
+      actor,
+    ).state;
+    bad.sales[0].amount = 1;
+    await expect(commit(bad)).rejects.toThrow("posted_record_immutable");
+    const foreign = execute(
+      state,
+      {
+        type: "delivery",
+        outletId: state.outlets[0].id,
+        date: today(),
+        key: randomUUID(),
+        lines: [{ lotId: state.lots[0].id, qty: 1, price: 2200 }],
+        note: "",
+      },
+      actor,
+    ).state;
+    foreign.deliveries.at(-1)!.outletId = randomUUID();
+    await expect(commit(foreign)).rejects.toThrow(/foreign key/);
+  });
+  it("service RPC rechecks membership even with a supplied actor id", async () => {
+    await expect(
+      db.query("select public.read_business($1,$2)", [business, other]),
+    ).rejects.toThrow("business_access_denied");
+    await expect(
+      commit({ ...state, revision: state.revision + 1 }, state.revision, other),
+    ).rejects.toThrow("business_access_denied");
+  });
+  it("authenticated callers cannot directly invoke service-only commit or read", async () => {
+    await db.exec("set role authenticated");
+    try {
+      await expect(
+        db.query("select public.read_business($1,$2)", [business, owner]),
+      ).rejects.toThrow("permission denied");
+      await expect(
+        db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+          business,
+          owner,
+          state.revision,
+          JSON.stringify(state),
+        ]),
+      ).rejects.toThrow("permission denied");
+    } finally {
+      await db.exec("reset role");
+    }
+  });
+  it("RLS denies cross-business reads and unauthorized direct writes", async () => {
+    await db.exec("set role authenticated");
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+        other,
+      ]);
+      const rows = await db.query(
+        "select * from public.accounts where business_id=$1",
+        [business],
+      );
+      expect(rows.rows).toHaveLength(0);
+      await expect(
+        db.query(
+          "insert into public.accounts(id,business_id,ordinal,record) values($1,$2,0,$3::jsonb)",
+          [randomUUID(), business, "{}"],
+        ),
+      ).rejects.toThrow("permission denied");
+    } finally {
+      await db.exec("reset role");
+    }
+  });
+  it("persists the owner's recurring policy without changing cash", async () => {
+    const before = state.ledger.length;
+    await post({ type: "recurringImport" });
+    expect(state.recurringRules).toHaveLength(17);
+    expect(state.ledger).toHaveLength(before);
+    const result = await db.query<{ n: string }>(
+      "select count(*) n from public.recurring_rules where business_id=$1",
+      [business],
+    );
+    expect(Number(result.rows[0].n)).toBe(17);
+  });
+  it("enforces attendance and a single cash posting in the recurring payment transaction", async () => {
+    const rule = state.recurringRules.find((r) => r.code.endsWith("-emy"))!;
+    await post({
+      type: "attendance",
+      ruleId: rule.id,
+      status: "present",
+      note: "Hadir",
+    });
+    await post({
+      type: "recurringPay",
+      ruleId: rule.id,
+      chargeDate: date,
+      amount: 60000,
+      accountId: state.accounts[0].id,
+      classification: "expense",
+      confirmDate: false,
+      note: "Bayaran",
+    });
+    const last = state.recurringPayments.at(-1)!;
+    const ledger = await db.query<{ total: string }>(
+      "select sum(amount) total from public.ledger_entries where source_id=$1",
+      [last.source],
+    );
+    expect(Number(ledger.rows[0].total)).toBe(-60000);
+    const forged = execute(
+      state,
+      {
+        type: "material",
+        date,
+        key: randomUUID(),
+        name: "Uji rollback",
+        unit: "pcs",
+      },
+      actor,
+    ).state;
+    forged.attendance.find((a) => a.ruleId === rule.id)!.status = "absent";
+    await expect(commit(forged)).rejects.toThrow(
+      "absent_employee_cannot_be_paid",
+    );
+  });
+  it("posts net Mama Titik cash and non-cash offset with correct combined receivables", async () => {
+    const rule = state.recurringRules.find(
+        (r) => r.method === "outlet_offset",
+      )!,
+      productId = state.products[0].id,
+      accountId = state.accounts[0].id;
+    const lot = await post({
+      type: "openingStock",
+      productId,
+      qty: 50,
+      value: 50000,
+      estimated: false,
+      expiresOn: today(),
+      reason: "Lot uji potongan",
+    });
+    const deliveryId = await post({
+      type: "delivery",
+      outletId: rule.outletId,
+      lines: [{ lotId: lot, qty: 50, price: 2200 }],
+      note: "",
+    });
+    const d = state.deliveries.find((d) => d.id === deliveryId)!;
+    await post({
+      type: "reconcile",
+      date: today(),
+      deliveryId,
+      salesDate: date,
+      receiptDate: today(),
+      lines: [
+        {
+          lineId: d.lines[0].id,
+          sold: 50,
+          returned: 0,
+          damaged: 0,
+          remaining: 0,
+          saleable: false,
+        },
+      ],
+      receipt: 60000,
+      accountId,
+      note: "Potongan",
+      deduction: { ruleId: rule.id, chargeDate: today(), amount: 50000 },
+    });
+    const offset = state.offsets.at(-1)!,
+      sale = state.sales.at(-1)!;
+    const rows = await db.query<{ amount: string }>(
+      "select amount from public.outlet_offsets where id=$1",
+      [offset.id],
+    );
+    expect(Number(rows.rows[0].amount)).toBe(50000);
+    const paid =
+      state.allocations
+        .filter((a) => a.saleId === sale.id)
+        .reduce((n, a) => n + a.amount, 0) +
+      state.offsetAllocations
+        .filter((a) => a.saleId === sale.id)
+        .reduce((n, a) => n + a.amount, 0);
+    expect(paid).toBe(110000);
+    const forged = execute(
+      state,
+      {
+        type: "material",
+        date,
+        key: randomUUID(),
+        name: "Uji batas offset",
+        unit: "pcs",
+      },
+      actor,
+    ).state;
+    forged.offsetAllocations.push({
+      id: randomUUID(),
+      offsetId: offset.id,
+      saleId: sale.id,
+      amount: 1,
+    });
+    await expect(commit(forged)).rejects.toThrow("offset_overallocated");
+  });
+  it("persists confirmed schedules and protects their bounds in PostgreSQL", async () => {
+    const count = state.ledger.length;
+    await post({ type: "recurringOwnerSchedule" });
+    expect(state.ledger).toHaveLength(count);
+    const saved = await db.query<{ record: Record<string, unknown> }>(
+      "select record from public.recurring_rules where business_id=$1 and code='owner-20261229-faza'",
+      [business],
+    );
+    expect(saved.rows[0].record).toMatchObject({
+      frequency: "interval",
+      intervalDays: 5,
+      anchorDate: "2027-01-12",
+    });
+    const forged = execute(
+      state,
+      {
+        type: "material",
+        date,
+        key: randomUUID(),
+        name: "Schedule constraint test",
+        unit: "pcs",
+      },
+      actor,
+    ).state;
+    forged.recurringRules.find((r) => r.code.endsWith("-faza"))!.intervalDays =
+      0;
+    await expect(commit(forged)).rejects.toThrow("recurring_interval_valid");
+    const mismatch = structuredClone(forged);
+    mismatch.recurringRules.find((r) =>
+      r.code.endsWith("-faza"),
+    )!.intervalDays = 5;
+    mismatch.recurringRules.find((r) => r.code.endsWith("-btpn"))!.anchorDate =
+      "2027-01-05";
+    await expect(commit(mismatch)).rejects.toThrow("recurring_anchor_weekday");
+  });
+  it("RPC rejects operator attempts to apply owner schedules", async () => {
+    const forged = execute(
+      state,
+      {
+        type: "material",
+        date,
+        key: randomUUID(),
+        name: "Owner authorization check",
+        unit: "pcs",
+      },
+      actor,
+    ).state;
+    forged.operations.at(-1)!.type = "recurringOwnerSchedule";
+    forged.operations.at(-1)!.actorId = operator;
+    await expect(commit(forged, state.revision, operator)).rejects.toThrow(
+      "owner_required",
+    );
+  });
+  it("posts a linked final installment once and settles both records", async () => {
+    const rule = state.recurringRules.find((r) => r.code.endsWith("-motor"))!;
+    await post({
+      type: "debtBalanceSet",
+      debtId: rule.debtId,
+      principal: 10000,
+      interest: 0,
+      fees: 0,
+    });
+    const accountId = state.accounts.find((a) => !a.protected)!.id;
+    const sourceId = await post({
+      type: "recurringPay",
+      ruleId: rule.id,
+      chargeDate: date,
+      amount: 10000,
+      accountId,
+    });
+    const entries = await db.query<{ amount: string }>(
+      "select amount from public.ledger_entries where business_id=$1 and source_id=$2",
+      [business, sourceId],
+    );
+    expect(entries.rows.map((r) => Number(r.amount))).toEqual([-10000]);
+    const dp = state.debtPayments.find((p) => p.id === sourceId)!;
+    expect(dp).toMatchObject({
+      principal: 10000,
+      amount: 10000,
+      allocation: "applied",
+    });
+    expect(state.recurringRules.find((r) => r.id === rule.id)?.status).toBe(
+      "settled",
+    );
+    expect(state.debts.find((d) => d.id === rule.debtId)).toMatchObject({
+      status: "settled",
+      principal: 0,
+    });
+  });
+  it("rolls back mismatched linked payments and a second cash posting", async () => {
+    const otherAccount = await post({
+      type: "account",
+      name: "Kas uji kedua",
+      kind: "cash",
+      protected: false,
+      opening: 100000,
+    });
+    const rule = state.recurringRules.find((r) => r.code.endsWith("-alat"))!,
+      accountId = state.accounts.find((a) => !a.protected)!.id;
+    const result = execute(
+      state,
+      {
+        type: "recurringPay",
+        ruleId: rule.id,
+        chargeDate: date,
+        date,
+        amount: 20000,
+        accountId,
+        key: randomUUID(),
+      },
+      actor,
+    );
+    const mismatch = structuredClone(result.state);
+    mismatch.debtPayments.at(-1)!.amount += 1;
+    await expect(commit(mismatch)).rejects.toThrow("linked_payment_mismatch");
+    const duplicate = structuredClone(result.state);
+    duplicate.ledger.push({
+      ...duplicate.ledger.at(-1)!,
+      id: randomUUID(),
+      accountId: otherAccount,
+      category: "debt_payment",
+    });
+    await expect(commit(duplicate)).rejects.toThrow("duplicate_linked_cash");
+    const missing = structuredClone(result.state);
+    missing.debtPayments.pop();
+    await expect(commit(missing)).rejects.toThrow("missing_debt_payment");
+  });
+  it("linked debt references cannot cross businesses", async () => {
+    const foreign = randomUUID();
+    await db.query(
+      "insert into public.debts(id,business_id,ordinal,record) values($1,$2,1,$3::jsonb)",
+      [
+        foreign,
+        second,
+        JSON.stringify({ id: foreign, principal: 1000, interest: 0, fees: 0 }),
+      ],
+    );
+    const forged = execute(
+      state,
+      {
+        type: "material",
+        name: "Foreign link test",
+        unit: "pcs",
+        date,
+        key: randomUUID(),
+      },
+      actor,
+    ).state;
+    forged.recurringRules.find((r) => r.code.endsWith("-alat"))!.debtId =
+      foreign;
+    await expect(commit(forged)).rejects.toThrow("recurring_debt_business_fk");
+  });
+  it("persists a future recurring start without posting future cash", async () => {
+    const rule = state.recurringRules.find((r) =>
+      r.code.endsWith("-pkk-seduri"),
+    )!;
+    const future = addDays(today(), 2),
+      before = structuredClone(state.ledger);
+    await post({
+      ...rule,
+      type: "recurringRule",
+      date: today(),
+      effectiveFrom: future,
+    });
+    const saved = await db.query<{
+      record: { effectiveFrom: string; scheduleFrom: string };
+    }>(
+      "select record from public.recurring_rules where business_id=$1 and id=$2",
+      [business, rule.id],
+    );
+    expect(saved.rows[0].record).toMatchObject({
+      effectiveFrom: future,
+      scheduleFrom: future,
+    });
+    expect(state.ledger).toEqual(before);
+  });
+  it("operator RLS hides debt records but allows operational records", async () => {
+    await post({
+      type: "debt",
+      creditor: "Secret",
+      principal: 100000,
+      interest: 0,
+      fees: 0,
+      dueDate: "",
+      minimum: 0,
+      operatingImpact: null,
+      risk: null,
+      interestFactor: null,
+      commitment: null,
+      criticalReason: "",
+      allowExtra: false,
+      terms: "",
+    });
+    await db.exec("set role authenticated");
+    try {
+      await db.query("select set_config('request.jwt.claim.sub',$1,false)", [
+        operator,
+      ]);
+      expect((await db.query("select * from public.debts")).rows).toHaveLength(
+        0,
+      );
+      expect(
+        (await db.query("select * from public.products")).rows.length,
+      ).toBeGreaterThan(0);
+    } finally {
+      await db.exec("reset role");
+    }
+  });
+});

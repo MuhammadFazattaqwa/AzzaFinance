@@ -1,0 +1,1534 @@
+"use client";
+import { useState, useRef } from "react";
+import { useRouter } from "next/navigation";
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+  Plus,
+  X,
+  AlertCircle,
+  CheckCircle2,
+  LoaderCircle,
+  Trash2,
+  ArrowRight,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { State } from "@/lib/domain/types";
+import { today, rupiah, number, dateLabel } from "@/lib/formatting";
+import { remainingQty, exact, round } from "@/lib/domain/finance";
+import { completeReport } from "@/features/settlements/complete-report";
+import { PaymentButton } from "@/features/recurring/payment-dialog";
+import { RuleButton } from "@/features/recurring/rule-dialog";
+type Option = { value: string; label: string };
+type Field = {
+  key: string;
+  label: string;
+  type?: "text" | "number" | "date" | "checkbox" | "select" | "textarea";
+  options?: Option[];
+  default?: string | number | boolean;
+  optional?: boolean;
+  hint?: string;
+};
+type Line = Record<string, string | number | boolean>;
+const factorOptions = [
+  { value: "", label: "Belum dikonfirmasi" },
+  ...[
+    [0, "Tidak ada"],
+    [25, "Rendah"],
+    [50, "Sedang"],
+    [75, "Tinggi"],
+    [100, "Kritis"],
+  ].map(([n, l]) => ({ value: String(n), label: `${n} · ${l}` })),
+];
+export function formConfig(
+  kind: string,
+  s: State,
+  initial: Record<string, unknown> = {},
+): { title: string; fields: Field[]; hint: string } {
+  const options = (items: { id: string; name: string }[]) =>
+    items.map((i) => ({ value: i.id, label: i.name }));
+  const accounts = options(s.accounts),
+    outlets = options(s.outlets),
+    debts = s.debts.map((d) => ({ value: d.id, label: d.creditor }));
+  const m = (key: string, label: string, def = 0, optional = false): Field => ({
+    key,
+    label,
+    type: "number",
+    default: def,
+    optional,
+  });
+  const t = (
+    key: string,
+    label: string,
+    def = "",
+    optional = false,
+  ): Field => ({ key, label, default: def, optional });
+  const sel = (
+    key: string,
+    label: string,
+    opts: Option[],
+    optional = false,
+  ): Field => ({ key, label, type: "select", options: opts, optional });
+  const check = (key: string, label: string, def = false): Field => ({
+    key,
+    label,
+    type: "checkbox",
+    default: def,
+    optional: true,
+  });
+  const date: Field = {
+    key: "date",
+    label: "Tanggal pencatatan",
+    type: "date",
+    default: today(),
+  };
+  const note: Field = {
+    key: "note",
+    label: "Catatan",
+    type: "textarea",
+    optional: true,
+  };
+  const configs: Record<
+    string,
+    { title: string; fields: Field[]; hint: string }
+  > = {
+    recurringImport: {
+      title: "Terapkan ketetapan tanggungan",
+      hint: "Menyimpan 17 ketetapan nominal dari pemilik. Harian setiap hari kalender; Emy hanya jika hadir; Mama Titik dipotong setoran. Tidak membuat pembayaran atau saldo utang rekaan. Jadwal mingguan/bulanan tetap belum ditentukan.",
+      fields: [date],
+    },
+    recurringDebtSync: {
+      title: "Hubungkan utang",
+      hint: "Hubungkan jadwal dan riwayat pembayaran. Saldo yang belum diketahui tetap kosong.",
+      fields: [date],
+    },
+    debtBalanceSet: {
+      title: "Isi saldo utang",
+      hint: "Isi sisa saldo saat ini. Pembayaran sebelumnya tidak dikurangkan lagi.",
+      fields: [
+        date,
+        sel("debtId", "Utang", debts),
+        m("principal", "Sisa pokok (Rp)"),
+        m("interest", "Bunga terutang (Rp)"),
+        m("fees", "Biaya terutang (Rp)"),
+      ],
+    },
+    recurringOwnerSchedule: {
+      title: "Terapkan jadwal pembayaran pemilik",
+      hint: "Amarta Rabu; Mbak Jum Minggu; BTPN mulai 4 Januari 2027 dan Mekar mulai 5 Januari 2027 setiap 14 hari; Faza mulai 12 Januari 2027 setiap 5 hari. Bank Jatim akhir bulan; BRI Ayah tanggal 26; BRI KUR 20; Bina Arta 10; PKK Ketok 5. Tidak memposting pembayaran atau mengubah nominal/status lunas.",
+      fields: [date],
+    },
+    recurringSettle: {
+      title: "Tandai tanggungan lunas keseluruhan",
+      hint: "Menghentikan kewajiban berikutnya setelah tanggal ini. Tidak membuat pembayaran, tidak menghapus histori, dan tidak menutup saldo utang lain secara otomatis. Arisan, belanja, dan bayaran Emy berkelanjutan.",
+      fields: [
+        date,
+        sel(
+          "ruleId",
+          "Tanggungan",
+          s.recurringRules
+            .filter((r) => r.status === "active" && !r.ongoing)
+            .map((r) => ({ value: r.id, label: r.name })),
+        ),
+        t("reason", "Dasar / keterangan lunas"),
+      ],
+    },
+    attendance: {
+      title: "Kehadiran & bayaran Emy",
+      hint: "Hadir: kewajiban Rp60.000. Tidak masuk: Rp0, tanpa transaksi kas. Kehadiran yang bayarannya sudah dicatat tidak bisa diubah menjadi tidak masuk.",
+      fields: [
+        date,
+        sel(
+          "ruleId",
+          "Bayaran berbasis kehadiran",
+          s.recurringRules
+            .filter((r) => r.attendanceRequired)
+            .map((r) => ({ value: r.id, label: r.name })),
+        ),
+        sel("status", "Kehadiran", [
+          { value: "present", label: "Hadir" },
+          { value: "absent", label: "Tidak masuk · Rp0" },
+        ]),
+        note,
+      ],
+    },
+    recurringPay: {
+      title: "Bayar tanggungan",
+      hint: "Isi nominal, tanggal, dan sumber dana.",
+      fields: [
+        date,
+        sel(
+          "ruleId",
+          "Tanggungan",
+          s.recurringRules.map((r) => ({
+            value: r.id,
+            label: `${r.name} · ${rupiah(r.amount)}`,
+          })),
+        ),
+        {
+          key: "chargeDate",
+          label: "Tanggal kewajiban yang dibayar",
+          type: "date",
+          default: today(),
+        },
+        m("amount", "Nominal dibayar / dipotong (Rp)"),
+        sel(
+          "accountId",
+          "Akun pembayaran (kosongkan untuk potongan setoran)",
+          accounts,
+          true,
+        ),
+        note,
+      ],
+    },
+    accountPolicy: {
+      title: "Kebijakan perlindungan akun",
+      hint: "Membuka perlindungan tidak memindahkan uang. Perubahan ini memerlukan alasan dan dicatat dalam audit.",
+      fields: [
+        date,
+        sel("accountId", "Akun", accounts),
+        check("protected", "Lindungi akun dari pengeluaran"),
+        t("reason", "Alasan perubahan"),
+      ],
+    },
+    product: {
+      title: initial.id ? "Ubah produk" : "Tambah produk",
+      hint: "Perubahan harga hanya berlaku untuk transaksi berikutnya.",
+      fields: [
+        t("name", "Nama produk"),
+        t("unit", "Satuan jual"),
+        m("price", "Harga setoran default (Rp)"),
+        check("active", "Produk aktif", true),
+      ],
+    },
+    material: {
+      title: initial.id ? "Ubah bahan baku" : "Tambah bahan baku",
+      hint: "Tentukan satuan baku. Konversi satuan tidak dilakukan otomatis.",
+      fields: [
+        t("name", "Nama bahan"),
+        t("unit", "Satuan stok (gram, ml, pcs, dll.)"),
+        {
+          key: "referencePrice",
+          label: "Harga acuan per unit (Rp)",
+          type: "number",
+          optional: true,
+        },
+      ],
+    },
+    outlet: {
+      title: initial.id ? "Ubah lapak & harga" : "Tambah lapak",
+      hint: "Model konsinyasi menggunakan harga setoran neto. Harga khusus hanya berlaku untuk pengiriman baru.",
+      fields: [
+        t("name", "Nama lapak"),
+        t("contact", "Kontak", "", true),
+        t("schedule", "Kesepakatan / jadwal setor", "", true),
+        check("active", "Lapak aktif", true),
+      ],
+    },
+    account: {
+      title: "Tambah akun & saldo awal",
+      hint: "Saldo awal merupakan posisi pembukaan, bukan pemasukan atau laba.",
+      fields: [
+        date,
+        t("name", "Nama akun"),
+        sel("kind", "Jenis akun", [
+          { value: "cash", label: "Kas tunai" },
+          { value: "bank", label: "Rekening bank" },
+          { value: "savings", label: "Tabungan riil" },
+        ]),
+        m("opening", "Saldo pembukaan (Rp)"),
+        check("protected", "Lindungi dana akun dari pengeluaran"),
+      ],
+    },
+    openingMaterial: {
+      title: "Stok awal bahan",
+      hint: "Hanya untuk bahan yang belum pernah dibeli atau digunakan.",
+      fields: [
+        date,
+        sel("materialId", "Bahan", options(s.materials)),
+        t("qty", "Jumlah dalam satuan stok"),
+        m("value", "Nilai stok pembukaan (Rp)"),
+        t("reason", "Dasar saldo awal"),
+      ],
+    },
+    openingStock: {
+      title: "Stok awal produk",
+      hint: "Masukkan nilai historis stok, bukan harga jual. Satuan mengikuti katalog.",
+      fields: [
+        date,
+        sel("productId", "Produk", options(s.products)),
+        m("qty", "Jumlah unit jual", 1),
+        m("value", "Nilai biaya stok (Rp)"),
+        {
+          key: "expiresOn",
+          label: "Layak jual sampai",
+          type: "date",
+          default: today(),
+        },
+        check("estimated", "Nilai biaya masih estimasi"),
+        t("reason", "Dasar saldo awal"),
+      ],
+    },
+    openingReceivable: {
+      title: "Piutang awal lapak",
+      hint: "Saldo pembukaan ini tidak dimasukkan ke omzet periode.",
+      fields: [
+        date,
+        sel("outletId", "Lapak", outlets),
+        m("amount", "Piutang pembukaan (Rp)"),
+        t("reason", "Dasar piutang awal"),
+      ],
+    },
+    purchase: {
+      title: "Catat pembelian bahan",
+      hint: "Nominal per baris adalah total pembelian beserta biaya terkait. Pembelian kredit tidak mengurangi kas.",
+      fields: [
+        date,
+        t("supplier", "Nama pemasok"),
+        check("credit", "Pembelian kredit / belum dibayar"),
+        sel("accountId", "Akun pembayaran (untuk tunai)", accounts, true),
+        {
+          key: "dueDate",
+          label: "Jatuh tempo kredit (jika diketahui)",
+          type: "date",
+          optional: true,
+        },
+      ],
+    },
+    production: {
+      title: "Posting produksi",
+      hint: "Biaya bahan mengikuti rata-rata stok. Alokasi biaya seluruh hasil harus sama dengan biaya bahan + biaya langsung.",
+      fields: [
+        date,
+        m("directCost", "Biaya langsung tambahan, dibayar sekarang (Rp)"),
+        sel("accountId", "Akun biaya langsung", accounts, true),
+        check("estimated", "Biaya batch masih estimasi"),
+        note,
+      ],
+    },
+    delivery: {
+      title: "Buat pengiriman",
+      hint: "Konsinyasi memindahkan lokasi stok. Pengiriman belum mengakui penjualan atau kas.",
+      fields: [date, sel("outletId", "Lapak tujuan", outlets), note],
+    },
+    reconcile: {
+      title: "Rekonsiliasi & setoran",
+      hint: "Isi hanya hasil yang sudah dipastikan. Sisa adalah barang yang masih berada di lapak setelah pencatatan ini.",
+      fields: [
+        date,
+        sel(
+          "deliveryId",
+          "Pengiriman",
+          s.deliveries
+            .filter((d) => d.lines.some((l) => remainingQty(l) > 0))
+            .map((d) => ({
+              value: d.id,
+              label: `${s.outlets.find((o) => o.id === d.outletId)?.name} · ${dateLabel(d.date)} · ${d.id.slice(0, 6)}`,
+            })),
+        ),
+        {
+          key: "salesDate",
+          label: "Tanggal penjualan sebenarnya",
+          type: "date",
+          default: today(),
+        },
+        m("receipt", "Setoran diterima (Rp, boleh nol)"),
+        sel("accountId", "Akun penerima setoran", accounts, true),
+        {
+          key: "receiptDate",
+          label: "Tanggal uang diterima",
+          type: "date",
+          default: today(),
+        },
+        note,
+      ],
+    },
+    receipt: {
+      title: "Catat setoran saja",
+      hint: "Menambah kas satu kali. Dana disimpan sebagai setoran belum dialokasikan sampai ditautkan ke tagihan.",
+      fields: [
+        date,
+        sel("outletId", "Lapak", outlets),
+        sel("accountId", "Akun penerima", accounts),
+        m("amount", "Setoran diterima (Rp)"),
+        note,
+      ],
+    },
+    allocate: {
+      title: "Alokasikan setoran",
+      hint: "Alokasi mengurangi piutang tanpa menambah kas lagi. Setoran dan tagihan harus dari lapak yang sama.",
+      fields: [
+        date,
+        sel(
+          "receiptId",
+          "Setoran",
+          s.receipts.map((r) => ({
+            value: r.id,
+            label: `${s.outlets.find((o) => o.id === r.outletId)?.name} · ${dateLabel(r.date)} · ${rupiah(r.amount)} · ${r.id.slice(0, 6)}`,
+          })),
+        ),
+        sel(
+          "saleId",
+          "Tagihan penjualan",
+          s.sales.map((x) => ({
+            value: x.id,
+            label: `${s.outlets.find((o) => o.id === x.outletId)?.name} · ${dateLabel(x.date)} · ${rupiah(x.amount)} · ${x.id.slice(0, 6)}`,
+          })),
+        ),
+        m("amount", "Alokasi (Rp)"),
+      ],
+    },
+    cash: {
+      title: "Catat transaksi",
+      hint: "Gunakan formulir setoran, pembelian, atau utang untuk transaksi dari modul tersebut agar tidak dicatat dua kali.",
+      fields: [
+        date,
+        sel("category", "Jenis transaksi", [
+          { value: "expense", label: "Pengeluaran operasional" },
+          { value: "other_income", label: "Pendapatan lain" },
+          { value: "capital", label: "Setoran modal pemilik" },
+          { value: "withdrawal", label: "Penarikan pemilik" },
+        ]),
+        sel("accountId", "Akun", accounts),
+        m("amount", "Nominal (Rp)"),
+        t("description", "Keterangan"),
+      ],
+    },
+    transfer: {
+      title: "Transfer antar-akun",
+      hint: "Total kas usaha tetap sama. Transfer ke tabungan bukan beban.",
+      fields: [
+        date,
+        sel("fromId", "Akun asal", accounts),
+        sel("toId", "Akun tujuan", accounts),
+        m("amount", "Nominal transfer (Rp)"),
+        note,
+      ],
+    },
+    pocket: {
+      title: initial.id
+        ? "Ubah / lepaskan alokasi pos"
+        : "Alokasikan pos virtual",
+      hint: "Pos adalah bagian saldo akun sumber. Isi nol untuk melepaskan alokasi; total kas tidak bertambah.",
+      fields: [
+        date,
+        t("name", "Nama pos"),
+        sel("accountId", "Akun sumber", accounts),
+        m("amount", "Saldo alokasi baru (Rp)"),
+        m("target", "Target opsional (Rp, nol jika belum ada)"),
+        check("protected", "Dana terlindungi dari anggaran utang", true),
+      ],
+    },
+    debt: {
+      title: "Tambah utang",
+      hint: "Pokok, bunga, dan biaya merupakan saldo kewajiban yang sudah terutang pada pembukaan. Data yang belum diketahui harus tetap kosong.",
+      fields: [
+        date,
+        t("creditor", "Kreditur"),
+        m("principal", "Sisa pokok (Rp)"),
+        m("interest", "Bunga sudah terutang (Rp)"),
+        m("fees", "Denda / biaya sudah terutang (Rp)"),
+        {
+          key: "dueDate",
+          label: "Jatuh tempo (jika diketahui)",
+          type: "date",
+          optional: true,
+        },
+        m("minimum", "Minimum kewajiban ini (Rp)"),
+        ...[
+          ["operatingImpact", "Dampak operasional"],
+          ["risk", "Risiko / denda"],
+          ["interestFactor", "Band biaya bunga"],
+          ["commitment", "Komitmen pembayaran"],
+        ].map(([key, label]): Field => sel(key, label, factorOptions, true)),
+        t("criticalReason", "Bukti risiko penghentian operasi", "", true),
+        {
+          key: "terms",
+          label: "Ketentuan & kesepakatan",
+          type: "textarea",
+          optional: true,
+        },
+        check("allowExtra", "Kreditur mengizinkan pembayaran tambahan"),
+        sel(
+          "proceedsAccountId",
+          "Akun penerimaan (hanya pinjaman baru)",
+          accounts,
+          true,
+        ),
+      ],
+    },
+    debtPayment: {
+      title: "Catat pembayaran utang",
+      hint: "Pembayaran mengurangi kas dan komponen kewajiban. Bunga yang sudah diakui tidak dibebankan kembali. Konfirmasi ini mencatat pembayaran aktual.",
+      fields: [
+        date,
+        sel("debtId", "Utang", debts),
+        sel("accountId", "Akun pembayaran", accounts),
+        m("principal", "Pembayaran pokok (Rp)"),
+        m("interest", "Pembayaran bunga terutang (Rp)"),
+        m("fees", "Pembayaran denda / biaya (Rp)"),
+      ],
+    },
+    rules: {
+      title: "Aturan & profil usaha",
+      hint: "Bobot harus berjumlah 100%. Cadangan produksi adalah buffer minimum, tidak dijumlah dua kali dengan rencana produksi.",
+      fields: [
+        t("businessName", "Nama usaha", s.businessName),
+        m("horizon", "Horizon (hari)", s.rules.horizon),
+        m(
+          "productionReserve",
+          "Cadangan minimum produksi (Rp)",
+          s.rules.productionReserve,
+        ),
+        ...s.rules.weights.map((v, i) =>
+          m(
+            `weight${i}`,
+            [
+              "Bobot urgensi (%)",
+              "Bobot dampak operasi (%)",
+              "Bobot risiko (%)",
+              "Bobot bunga (%)",
+              "Bobot komitmen (%)",
+            ][i],
+            v,
+          ),
+        ),
+        check("directSales", "Aktifkan penjualan langsung", s.directSales),
+      ],
+    },
+    priority: {
+      title: "Simpan hasil prioritas",
+      hint: "Menyimpan aturan, sumber data, alasan dan saran saat ini untuk ditinjau. Tidak menjalankan pembayaran.",
+      fields: [date],
+    },
+    period: {
+      title: "Verifikasi / kunci periode",
+      hint: "Periode terbuka dengan pengiriman belum selesai atau biaya estimasi tidak dapat dikunci. Pembukaan ulang wajib beralasan.",
+      fields: [
+        date,
+        sel("status", "Tindakan", [
+          { value: "verified", label: "Verifikasi periode" },
+          { value: "locked", label: "Kunci periode" },
+          { value: "unlock", label: "Buka ulang periode" },
+        ]),
+        t("reason", "Alasan / catatan verifikasi"),
+      ],
+    },
+    reverseCash: {
+      title: "Balikkan transaksi kas",
+      hint: "Membuat entri berlawanan pada tanggal koreksi. Transaksi asal tetap tersimpan dan tidak dihapus. Tersedia untuk kas manual dan transfer.",
+      fields: [
+        date,
+        sel(
+          "sourceId",
+          "Transaksi sumber",
+          s.operations
+            .filter(
+              (o) => ["cash", "transfer"].includes(o.type) && !o.reversedBy,
+            )
+            .map((o) => ({
+              value: o.id,
+              label: `${dateLabel(o.date)} · ${s.ledger.find((e) => e.source === o.id)?.description ?? o.type}`,
+            })),
+        ),
+        t("reason", "Alasan koreksi"),
+      ],
+    },
+    directSale: {
+      title: "Catat penjualan langsung",
+      hint: "Penjualan sederhana dari stok siap jual. Selisih yang belum diterima menjadi piutang pelanggan.",
+      fields: [
+        date,
+        t("customer", "Nama pelanggan"),
+        m("amountReceived", "Pembayaran diterima sekarang (Rp)"),
+        sel("accountId", "Akun penerima", accounts, true),
+      ],
+    },
+  };
+  return (
+    configs[kind] ?? { title: "Tindakan tidak tersedia", fields: [], hint: "" }
+  );
+}
+export function CommandButton({
+  kind,
+  state,
+  label,
+  initial = {},
+  variant = "default",
+  small = false,
+}: {
+  kind: string;
+  state: State;
+  label: string;
+  initial?: Record<string, unknown>;
+  variant?: "default" | "secondary" | "ghost" | "destructive";
+  small?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const router = useRouter();
+  function changeOpen(value: boolean) {
+    setOpen(value);
+    if (!value) router.refresh();
+  }
+  if (kind === "recurringRule")
+    return (
+      <RuleButton
+        state={state}
+        initial={initial}
+        label={label}
+        variant={variant}
+      />
+    );
+  if (kind === "recurringPay" || kind === "debtPayment")
+    return (
+      <PaymentButton
+        state={state}
+        ruleId={initial.ruleId as string | undefined}
+        debtId={initial.debtId as string | undefined}
+        chargeDate={initial.chargeDate as string | undefined}
+        amount={initial.amount as number | undefined}
+        variant={variant}
+      />
+    );
+  return (
+    <Dialog.Root open={open} onOpenChange={changeOpen}>
+      <Dialog.Trigger asChild>
+        <Button variant={variant} className={small ? "button-small" : ""}>
+          {variant === "default" && /^(Tambah|Buat)/.test(label) && (
+            <Plus size={16} />
+          )}{" "}
+          {label}
+        </Button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="dialog-overlay" />
+        <Dialog.Content
+          className="dialog-content"
+          aria-describedby="command-description"
+        >
+          <CommandEditor
+            key={open ? "open" : "closed"}
+            kind={kind}
+            state={state}
+            initial={initial}
+            onClose={() => changeOpen(false)}
+          />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+function CommandEditor({
+  kind,
+  state: s,
+  initial,
+  onClose,
+}: {
+  kind: string;
+  state: State;
+  initial: Record<string, unknown>;
+  onClose: () => void;
+}) {
+  const config = formConfig(kind, s, initial),
+    key = useRef(crypto.randomUUID());
+  const [values, setValues] = useState<Record<string, unknown>>(() =>
+    Object.fromEntries(
+      config.fields.map((f) => [
+        f.key,
+        initial[f.key] ??
+          f.default ??
+          (f.type === "checkbox"
+            ? false
+            : f.type === "select" && !f.optional
+              ? (f.options?.[0]?.value ?? "")
+              : ""),
+      ]),
+    ),
+  );
+  const [lines, setLines] = useState<Line[]>(
+      (initial.inputs ?? initial.lines ?? [{}]) as Line[],
+    ),
+    [outputs, setOutputs] = useState<Line[]>(
+      (initial.outputs ?? [{}]) as Line[],
+    ),
+    [dispositions, setDispositions] = useState<Record<string, Line>>(() =>
+      kind === "reconcile" && Array.isArray(initial.lines)
+        ? Object.fromEntries(initial.lines.map((l) => [l.lineId, l]))
+        : {},
+    );
+  const [prices, setPrices] = useState<Record<string, number>>(
+    (initial.prices as Record<string, number>) ?? {},
+  );
+  const initialDeduction = initial.deduction as
+    { ruleId?: string; amount?: number; chargeDate?: string } | undefined;
+  const [deductionEnabled, setDeductionEnabled] = useState(
+      Boolean(initialDeduction),
+    ),
+    [deductionRuleId, setDeductionRuleId] = useState(
+      initialDeduction?.ruleId ?? "",
+    ),
+    [deductionAmount, setDeductionAmount] = useState(
+      initialDeduction?.amount ?? 50000,
+    ),
+    [deductionDate, setDeductionDate] = useState(
+      initialDeduction?.chargeDate ??
+        String(initial.receiptDate ?? initial.date ?? today()),
+    );
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [success, setSuccess] = useState(""),
+    [review, setReview] = useState(false);
+  const delivery = s.deliveries.find((d) => d.id === values.deliveryId);
+  const deductionOutlet =
+    kind === "reconcile"
+      ? delivery?.outletId
+      : kind === "receipt"
+        ? values.outletId
+        : undefined;
+  const deductionRules = s.recurringRules.filter(
+    (r) =>
+      r.status === "active" &&
+      r.method === "outlet_offset" &&
+      r.outletId === deductionOutlet,
+  );
+  const selectedDeduction =
+    deductionRules.find((r) => r.id === deductionRuleId) ?? deductionRules[0];
+  function set(key: string, value: unknown) {
+    setValues((v) => ({
+      ...v,
+      [key]: value,
+      ...(key === "deliveryId"
+        ? {
+            salesDate:
+              s.deliveries.find((d) => d.id === value)?.date ?? today(),
+          }
+        : {}),
+    }));
+    if (key === "deliveryId") setDispositions({});
+    if (key === "outletId" && kind === "delivery") {
+      const outlet = s.outlets.find((o) => o.id === value);
+      setLines((items) =>
+        items.map((line) => {
+          const lot = s.lots.find((l) => l.id === line.lotId),
+            product = s.products.find((p) => p.id === lot?.productId);
+          return product
+            ? { ...line, price: outlet?.prices[product.id] ?? product.price }
+            : line;
+        }),
+      );
+    }
+    setReview(false);
+  }
+  function updateDisposition(
+    lineId: string,
+    outstanding: number,
+    key: string,
+    value: string | number | boolean,
+  ) {
+    setDispositions((current) => {
+      const next = { ...current[lineId], [key]: value };
+      if (next.complete) {
+        next.remaining = 0;
+        try {
+          next.sold = completeReport(
+            outstanding,
+            Number(next.returned ?? 0),
+            Number(next.damaged ?? 0),
+          ).sold;
+        } catch {
+          next.sold = 0;
+        }
+      }
+      return { ...current, [lineId]: next };
+    });
+    setReview(false);
+  }
+  const lotOptions = s.lots
+    .filter((l) => l.ready > 0)
+    .map((l) => ({
+      value: l.id,
+      label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${l.ready} ${s.products.find((p) => p.id === l.productId)?.unit} siap · biaya ${rupiah(round(exact(l.totalCost).div(l.qty)))}/unit`,
+    }));
+  function field(f: Field, value: unknown, onChange: (v: unknown) => void) {
+    const inputId = `form-${f.key}`;
+    if (f.type === "checkbox")
+      return (
+        <label key={f.key} className="checkbox-field">
+          <input
+            id={inputId}
+            type="checkbox"
+            checked={Boolean(value)}
+            onChange={(e) => onChange(e.target.checked)}
+          />
+          <span>{f.label}</span>
+        </label>
+      );
+    return (
+      <label key={f.key} className="form-field" htmlFor={inputId}>
+        <span>
+          {f.label}
+          {f.optional && <small> · opsional</small>}
+        </span>
+        {f.type === "select" ? (
+          <select
+            id={inputId}
+            aria-label={f.label}
+            value={String(value ?? "")}
+            required={!f.optional}
+            onChange={(e) => onChange(e.target.value)}
+          >
+            <option value="">
+              {f.optional ? "Belum diisi / tidak digunakan" : "Pilih…"}
+            </option>
+            {f.options?.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        ) : f.type === "textarea" ? (
+          <textarea
+            id={inputId}
+            aria-label={f.label}
+            value={String(value ?? "")}
+            onChange={(e) => onChange(e.target.value)}
+            maxLength={2000}
+          />
+        ) : (
+          <input
+            id={inputId}
+            aria-label={f.label}
+            type={f.type ?? "text"}
+            inputMode={
+              f.type === "number"
+                ? "numeric"
+                : f.key.includes("qty")
+                  ? "decimal"
+                  : undefined
+            }
+            min={f.type === "number" ? 0 : undefined}
+            step={f.type === "number" ? 1 : undefined}
+            maxLength={f.type === "text" || !f.type ? 120 : undefined}
+            required={!f.optional}
+            value={String(value ?? "")}
+            onChange={(e) =>
+              onChange(
+                f.type === "number"
+                  ? e.target.value === ""
+                    ? ""
+                    : Number(e.target.value)
+                  : e.target.value,
+              )
+            }
+          />
+        )}
+        {f.hint && <small>{f.hint}</small>}
+      </label>
+    );
+  }
+  function lineEditor(
+    title: string,
+    items: Line[],
+    setItems: (v: Line[]) => void,
+    fields: Field[],
+  ) {
+    return (
+      <section className="line-editor">
+        <div className="section-title">
+          <h3>{title}</h3>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setItems([...items, {}]);
+              setReview(false);
+            }}
+          >
+            <Plus size={14} />
+            Tambah baris
+          </Button>
+        </div>
+        {items.map((line, i) => (
+          <fieldset key={i} className="line-item">
+            <legend>Item {i + 1}</legend>
+            <div className="form-grid">
+              {fields.map((f) =>
+                field(
+                  { ...f, key: `${title}-${i}-${f.key}` },
+                  line[f.key] ?? f.default ?? "",
+                  (v) => {
+                    const lot =
+                      f.key === "lotId"
+                        ? s.lots.find((l) => l.id === v)
+                        : undefined;
+                    const product = s.products.find(
+                      (p) => p.id === lot?.productId,
+                    );
+                    const outlet = s.outlets.find(
+                      (o) => o.id === values.outletId,
+                    );
+                    setItems(
+                      items.map((l, j) =>
+                        i === j
+                          ? {
+                              ...l,
+                              [f.key]: v as string | number | boolean,
+                              ...(product
+                                ? {
+                                    price:
+                                      kind === "delivery"
+                                        ? (outlet?.prices[product.id] ??
+                                          product.price)
+                                        : product.price,
+                                  }
+                                : {}),
+                            }
+                          : l,
+                      ),
+                    );
+                    setReview(false);
+                  },
+                ),
+              )}
+            </div>
+            {items.length > 1 && (
+              <button
+                className="text-danger remove-line"
+                type="button"
+                aria-label={`Hapus item ${i + 1}`}
+                onClick={() => {
+                  setItems(items.filter((_, j) => j !== i));
+                  setReview(false);
+                }}
+              >
+                <Trash2 size={14} />
+                Hapus baris
+              </button>
+            )}
+          </fieldset>
+        ))}
+      </section>
+    );
+  }
+  function asLines(items: Line[], keys: Field[]) {
+    return items.map((l) =>
+      Object.fromEntries(keys.map((f) => [f.key, l[f.key] ?? f.default ?? ""])),
+    );
+  }
+  const purchaseFields: Field[] = [
+    {
+      key: "materialId",
+      label: "Bahan",
+      type: "select",
+      options: s.materials.map((m) => ({
+        value: m.id,
+        label: `${m.name} (${m.unit}) · stok ${number(m.qty)}`,
+      })),
+    },
+    { key: "qty", label: "Jumlah dalam satuan bahan" },
+    { key: "amount", label: "Total biaya baris (Rp)", type: "number" },
+  ];
+  const inputFields: Field[] = purchaseFields.slice(0, 2);
+  const outputFields: Field[] = [
+    {
+      key: "productId",
+      label: "Produk hasil",
+      type: "select",
+      options: s.products
+        .filter((p) => p.active)
+        .map((p) => ({ value: p.id, label: `${p.name} (${p.unit})` })),
+    },
+    { key: "qty", label: "Hasil aktual (unit jual)", type: "number" },
+    { key: "cost", label: "Alokasi total biaya SKU (Rp)", type: "number" },
+    {
+      key: "expiresOn",
+      label: "Layak jual sampai",
+      type: "date",
+      default: today(),
+    },
+  ];
+  const stockFields: Field[] = [
+    {
+      key: "lotId",
+      label: "Produk & lot",
+      type: "select",
+      options: lotOptions,
+    },
+    { key: "qty", label: "Jumlah unit jual", type: "number" },
+    { key: "price", label: "Harga setoran per unit (Rp)", type: "number" },
+  ];
+  function payload() {
+    const c: Record<string, unknown> = {
+      type: kind,
+      date: today(),
+      ...initial,
+      ...values,
+      key: key.current,
+    };
+    for (const f of config.fields)
+      if (f.optional && (c[f.key] === "" || c[f.key] === undefined)) {
+        if (
+          [
+            "dueDate",
+            "debtId",
+            "pocketId",
+            "note",
+            "terms",
+            "criticalReason",
+            "contact",
+            "schedule",
+            "anchorDate",
+            "outletId",
+          ].includes(f.key)
+        )
+          c[f.key] = "";
+        else delete c[f.key];
+      }
+    if (kind === "recurringRule" && c.weekday !== undefined)
+      c.weekday = Number(c.weekday);
+    if (kind === "outlet") c.prices = prices;
+    if (["reconcile", "receipt"].includes(kind)) {
+      if (deductionEnabled && selectedDeduction)
+        c.deduction = {
+          ruleId: selectedDeduction.id,
+          amount: deductionAmount,
+          chargeDate: deductionDate,
+        };
+      else delete c.deduction;
+    }
+    if (kind === "purchase") c.lines = asLines(lines, purchaseFields);
+    if (kind === "production") {
+      c.inputs = asLines(lines, inputFields);
+      c.outputs = asLines(outputs, outputFields);
+    }
+    if (kind === "delivery" || kind === "directSale")
+      c.lines = asLines(lines, stockFields);
+    if (kind === "reconcile")
+      c.lines = delivery?.lines
+        .filter((l) => remainingQty(l) > 0)
+        .map((l) => ({
+          lineId: l.id,
+          sold: 0,
+          returned: 0,
+          damaged: 0,
+          remaining: remainingQty(l),
+          saleable: false,
+          ...dispositions[l.id],
+        }));
+    if (kind === "rules")
+      c.weights = [0, 1, 2, 3, 4].map((i) => Number(c[`weight${i}`]));
+    if (kind === "debt")
+      for (const factor of [
+        "operatingImpact",
+        "risk",
+        "interestFactor",
+        "commitment",
+      ])
+        c[factor] =
+          values[factor] === "" || values[factor] === undefined
+            ? null
+            : Number(values[factor]);
+    return c;
+  }
+  let materialPreview = 0;
+  for (const line of lines) {
+    const m = s.materials.find((x) => x.id === line.materialId);
+    if (m && Number(m.qty) > 0 && line.qty)
+      materialPreview += round(exact(m.value).mul(String(line.qty)).div(m.qty));
+  }
+  const totalOutput = outputs.reduce((n, l) => n + Number(l.cost || 0), 0);
+  const revenuePreview =
+    delivery?.lines.reduce(
+      (n, l) => n + Number(dispositions[l.id]?.sold ?? 0) * l.price,
+      0,
+    ) ?? 0;
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!review) {
+      setReview(true);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/commands", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload()),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error ?? "Gagal menyimpan.");
+        setReview(false);
+        return;
+      }
+      setSuccess(
+        `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+      );
+    } catch {
+      setError(
+        "Gagal menyimpan. Data input tetap tersedia. Periksa koneksi lalu coba lagi.",
+      );
+      setReview(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const canDraft = [
+    "purchase",
+    "production",
+    "delivery",
+    "reconcile",
+    "receipt",
+    "cash",
+    "transfer",
+    "directSale",
+    "debt",
+    "debtPayment",
+  ].includes(kind);
+  async function saveDraft() {
+    setBusy(true);
+    setError("");
+    try {
+      const data = payload();
+      delete data.key;
+      delete data.draftId;
+      const response = await fetch("/api/commands", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "draft",
+          key: crypto.randomUUID(),
+          date: today(),
+          id: initial.draftId,
+          kind,
+          payload: data,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setError(result.error);
+        return;
+      }
+      setSuccess(
+        `Draf tersimpan. Referensi ${result.sourceId.slice(0, 8)}. Stok dan kas belum berubah.`,
+      );
+    } catch {
+      setError("Gagal menyimpan draf. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <div className="dialog-header">
+        <div>
+          <Dialog.Title>{config.title}</Dialog.Title>
+          <Dialog.Description id="command-description">
+            Lengkapi data, lalu cek ulang sebelum menyimpan.
+          </Dialog.Description>
+        </div>
+        <Dialog.Close asChild>
+          <button
+            className="icon-button"
+            aria-label="Tutup formulir"
+            disabled={busy}
+          >
+            <X size={20} />
+          </button>
+        </Dialog.Close>
+      </div>
+      {success ? (
+        <div className="success-result" role="status">
+          <CheckCircle2 size={36} />
+          <h3>Pencatatan berhasil</h3>
+          <p>{success}</p>
+          <Button onClick={onClose}>Selesai</Button>
+        </div>
+      ) : (
+        <form onSubmit={submit}>
+          <div className="dialog-body">
+            {error && (
+              <div className="alert alert-danger" role="alert">
+                <AlertCircle size={18} />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className="form-grid">
+              {config.fields.map((f) =>
+                field(f, values[f.key], (v) => set(f.key, v)),
+              )}
+            </div>
+            {deductionRules.length > 0 && (
+              <section className="deduction-panel">
+                <label className="checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={deductionEnabled}
+                    onChange={(e) => {
+                      setDeductionEnabled(e.target.checked);
+                      setReview(false);
+                    }}
+                  />
+                  <span>
+                    Catat potongan tanggungan langsung dari setoran toko
+                  </span>
+                </label>
+                {deductionEnabled && (
+                  <>
+                    <p className="subtle">
+                      Isi setoran dengan uang neto yang benar-benar diterima.
+                      Potongan di bawah mengurangi tagihan dan tanggungan; tidak
+                      menambah kas atau membuat kas keluar kedua.
+                    </p>
+                    <div className="form-grid">
+                      <label className="form-field">
+                        <span>Tanggungan yang dipotong</span>
+                        <select
+                          value={selectedDeduction?.id ?? ""}
+                          onChange={(e) => {
+                            setDeductionRuleId(e.target.value);
+                            setReview(false);
+                          }}
+                        >
+                          {deductionRules.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.name} · {rupiah(r.amount)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="form-field">
+                        <span>Potongan setoran (Rp)</span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          max={selectedDeduction?.amount}
+                          value={deductionAmount}
+                          onChange={(e) => {
+                            setDeductionAmount(Number(e.target.value));
+                            setReview(false);
+                          }}
+                        />
+                      </label>
+                      <label className="form-field">
+                        <span>Tanggal tanggungan yang dipotong</span>
+                        <input
+                          type="date"
+                          value={deductionDate}
+                          required
+                          onChange={(e) => {
+                            setDeductionDate(e.target.value);
+                            setReview(false);
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <p className="inline-note">
+                      Potongan nonkas {rupiah(deductionAmount)} · realisasi
+                      hanya setelah konfirmasi server.
+                    </p>
+                  </>
+                )}
+              </section>
+            )}
+            {kind === "outlet" && (
+              <details className="form-details">
+                <summary>Harga setoran khusus per produk</summary>
+                <p className="subtle">
+                  Kosongkan untuk memakai harga default katalog. Rp0 berarti
+                  harga nol yang disengaja.
+                </p>
+                <div className="form-grid">
+                  {s.products.map((p) => (
+                    <label className="form-field" key={p.id}>
+                      <span>
+                        {p.name} / {p.unit}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        inputMode="numeric"
+                        value={prices[p.id] ?? ""}
+                        placeholder={`Default ${rupiah(p.price)}`}
+                        onChange={(e) => {
+                          const next = { ...prices };
+                          if (e.target.value === "") delete next[p.id];
+                          else next[p.id] = Number(e.target.value);
+                          setPrices(next);
+                          setReview(false);
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
+            {kind === "purchase" &&
+              lineEditor("Bahan dibeli", lines, setLines, purchaseFields)}
+            {kind === "production" && (
+              <>
+                {lineEditor("Pemakaian bahan", lines, setLines, inputFields)}
+                {lineEditor(
+                  "Hasil & alokasi biaya",
+                  outputs,
+                  setOutputs,
+                  outputFields,
+                )}
+                <div className="posting-preview">
+                  <span>
+                    Biaya bahan + langsung
+                    <strong>
+                      {rupiah(materialPreview + Number(values.directCost || 0))}
+                    </strong>
+                  </span>
+                  <span>
+                    Alokasi produk<strong>{rupiah(totalOutput)}</strong>
+                  </span>
+                  <span>
+                    Selisih alokasi
+                    <strong>
+                      {rupiah(
+                        totalOutput -
+                          materialPreview -
+                          Number(values.directCost || 0),
+                      )}
+                    </strong>
+                  </span>
+                </div>
+              </>
+            )}
+            {(kind === "delivery" || kind === "directSale") &&
+              lineEditor("Produk & lot", lines, setLines, stockFields)}
+            {kind === "reconcile" && delivery && (
+              <section className="reconciliation-items">
+                <div className="section-title">
+                  <h3>Hasil barang</h3>
+                  <span className="subtle">
+                    Dikirim {dateLabel(delivery.date)}
+                  </span>
+                </div>
+                {delivery.lines
+                  .filter((l) => remainingQty(l) > 0)
+                  .map((l) => {
+                    const lot = s.lots.find((x) => x.id === l.lotId),
+                      p = s.products.find((p) => p.id === lot?.productId),
+                      v = dispositions[l.id] ?? {},
+                      left = remainingQty(l),
+                      total =
+                        Number(v.sold ?? 0) +
+                        Number(v.returned ?? 0) +
+                        Number(v.damaged ?? 0) +
+                        Number(v.remaining ?? left);
+                    return (
+                      <fieldset className="reconciliation-item" key={l.id}>
+                        <legend>
+                          {p?.name} · {rupiah(l.price)} / {p?.unit}
+                        </legend>
+                        <p>
+                          Dikirim {l.qty} · Sudah selesai {l.qty - left} ·{" "}
+                          <strong>
+                            Belum selesai {left} {p?.unit}
+                          </strong>
+                        </p>
+                        <label className="checkbox-field complete-report">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(v.complete)}
+                            onChange={(e) =>
+                              updateDisposition(
+                                l.id,
+                                left,
+                                "complete",
+                                e.target.checked,
+                              )
+                            }
+                          />
+                          <span>
+                            Laporan barang lengkap, tidak ada sisa di toko.
+                            Hitung terjual dari kirim − retur − rusak.
+                          </span>
+                        </label>
+                        <div className="disposition-grid">
+                          {[
+                            ["sold", "Terjual"],
+                            ["returned", "Retur layak"],
+                            ["damaged", "Rusak / hilang"],
+                            ["remaining", "Sisa di lapak"],
+                          ].map(([key, label]) => (
+                            <label className="form-field" key={key}>
+                              <span>{label}</span>
+                              <input
+                                type="number"
+                                min="0"
+                                max={left}
+                                step="1"
+                                inputMode="numeric"
+                                readOnly={
+                                  Boolean(v.complete) &&
+                                  ["sold", "remaining"].includes(key)
+                                }
+                                value={Number(
+                                  v[key] ?? (key === "remaining" ? left : 0),
+                                )}
+                                onChange={(e) => {
+                                  updateDisposition(
+                                    l.id,
+                                    left,
+                                    key,
+                                    Number(e.target.value),
+                                  );
+                                }}
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <p
+                          className={
+                            total === left ? "text-success" : "text-danger"
+                          }
+                        >
+                          Jumlah {total} / {left} · Selisih {total - left}{" "}
+                          {p?.unit}
+                        </p>
+                        <label className="checkbox-field">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(v.saleable)}
+                            onChange={(e) => {
+                              setDispositions((d) => ({
+                                ...d,
+                                [l.id]: {
+                                  ...d[l.id],
+                                  saleable: e.target.checked,
+                                },
+                              }));
+                              setReview(false);
+                            }}
+                          />
+                          <span>
+                            Retur sudah diperiksa dan layak dijual kembali
+                          </span>
+                        </label>
+                      </fieldset>
+                    );
+                  })}
+                <div className="posting-preview">
+                  <span>
+                    Penjualan terkonfirmasi
+                    <strong>{rupiah(revenuePreview)}</strong>
+                  </span>
+                  <span>
+                    Kas diterima
+                    <strong>{rupiah(Number(values.receipt || 0))}</strong>
+                  </span>
+                  <span>
+                    {deductionEnabled && selectedDeduction
+                      ? "Selisih setelah kas & potongan"
+                      : "Selisih penjualan–setoran"}
+                    <strong>
+                      {rupiah(
+                        revenuePreview -
+                          Number(values.receipt || 0) -
+                          (deductionEnabled && selectedDeduction
+                            ? deductionAmount
+                            : 0),
+                      )}
+                    </strong>
+                  </span>
+                </div>
+                <p className="subtle">
+                  Piutang akhir juga memperhitungkan tagihan lama dan setoran
+                  awal yang dialokasikan secara FIFO. Selisih di atas bukan
+                  penetapan kerugian.
+                </p>
+              </section>
+            )}
+            {kind === "debtPayment" && Boolean(values.debtId) && (
+              <div className="inline-note">
+                Sisa kewajiban:{" "}
+                {rupiah(
+                  (s.debts.find((d) => d.id === values.debtId)?.principal ??
+                    0) +
+                    (s.debts.find((d) => d.id === values.debtId)?.interest ??
+                      0) +
+                    (s.debts.find((d) => d.id === values.debtId)?.fees ?? 0),
+                )}
+                . Pembayaran aktual harus ditinjau pemilik.
+              </div>
+            )}
+            {review && (
+              <div className="review-panel">
+                <h3>Cek data</h3>
+                <dl>
+                  {config.fields
+                    .filter(
+                      (f) =>
+                        f.type !== "checkbox" &&
+                        values[f.key] !== "" &&
+                        values[f.key] !== undefined,
+                    )
+                    .map((f) => (
+                      <div key={f.key}>
+                        <dt>{f.label}</dt>
+                        <dd>
+                          {f.type === "select"
+                            ? f.options?.find(
+                                (o) => o.value === String(values[f.key]),
+                              )?.label
+                            : String(values[f.key])}
+                        </dd>
+                      </div>
+                    ))}
+                </dl>
+              </div>
+            )}
+            {!review && (
+              <details className="form-help">
+                <summary>Petunjuk</summary>
+                <p>{config.hint}</p>
+              </details>
+            )}
+          </div>
+          <div className="dialog-footer">
+            <Button
+              variant="secondary"
+              type="button"
+              disabled={busy}
+              onClick={review ? () => setReview(false) : onClose}
+            >
+              {review ? "Ubah" : "Batal"}
+            </Button>
+            {canDraft && !review && (
+              <Button
+                variant="secondary"
+                type="button"
+                disabled={busy}
+                onClick={saveDraft}
+              >
+                Simpan draf
+              </Button>
+            )}
+            <Button type="submit" disabled={busy}>
+              {busy ? (
+                <>
+                  <LoaderCircle className="spin" size={16} />
+                  Menyimpan…
+                </>
+              ) : review ? (
+                "Simpan"
+              ) : (
+                <>
+                  Cek ulang
+                  <ArrowRight size={16} />
+                </>
+              )}
+            </Button>
+          </div>
+        </form>
+      )}
+    </>
+  );
+}

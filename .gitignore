@@ -1,0 +1,12 @@
+node_modules/
+.npm-cache/
+.next/
+.env*
+!.env.example
+.data/
+test-results/
+playwright-report/
+*.tsbuildinfo
+supabase/review/*.json
+supabase/.temp/
+supabase/.branches/

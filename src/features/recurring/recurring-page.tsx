@@ -1,0 +1,327 @@
+import Link from "next/link";
+import { MoreHorizontal, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import type { State } from "@/lib/domain/types";
+import { PageHeader } from "@/components/data/page-header";
+import { CommandButton } from "@/components/forms/command-form";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { DataTable } from "@/components/data/data-table";
+import { today, dateLabel, rupiah } from "@/lib/formatting";
+import { frequencyLabel } from "./policy";
+import { recurringBudget, scheduleDescription } from "./schedule";
+import { PaymentButton } from "./payment-dialog";
+import { debtBalance } from "@/lib/domain/finance";
+
+export function RecurringPage({
+  state: s,
+  date = today(),
+}: {
+  state: State;
+  date?: string;
+}) {
+  const active = s.recurringRules.filter((r) => r.status === "active"),
+    settled = s.recurringRules.filter((r) => r.status === "settled");
+  const budget = recurringBudget(s, date, s.rules.horizon),
+    agenda = budget.agenda.filter((a) => a.date === date);
+  const frequencies = [
+    "daily",
+    "weekly",
+    "fortnightly",
+    "monthly",
+    "interval",
+  ] as const;
+  return (
+    <>
+      <PageHeader
+        title="Tanggungan rutin"
+        description="Jadwal, pembayaran, dan utang dalam satu catatan."
+      >
+        <CommandButton
+          kind="recurringRule"
+          state={s}
+          label="Tambah tanggungan"
+        />
+      </PageHeader>
+      <div className="module-content recurring-workspace">
+        {!s.recurringRules.length ? (
+          <section className="panel recurring-empty">
+            <h2>Mulai dari daftar tanggungan Anda</h2>
+            <p>Simpan nominal, lalu terapkan jadwal pembayaran.</p>
+            <CommandButton
+              kind="recurringImport"
+              state={s}
+              label="Terapkan ketetapan pemilik"
+            />
+          </section>
+        ) : (
+          <>
+            {!s.operations.some((o) => o.type === "recurringOwnerSchedule") && (
+              <div className="recurring-setup">
+                <span>Jadwal pembayaran Anda siap diterapkan.</span>
+                <CommandButton
+                  kind="recurringOwnerSchedule"
+                  state={s}
+                  label="Terapkan jadwal pemilik"
+                  variant="secondary"
+                />
+              </div>
+            )}
+            {active.some((r) => !r.ongoing && !r.debtId) && (
+              <div className="recurring-setup">
+                <span>Hubungkan tanggungan dengan catatan utang.</span>
+                <CommandButton
+                  kind="recurringDebtSync"
+                  state={s}
+                  label="Hubungkan"
+                  variant="secondary"
+                />
+              </div>
+            )}
+            <div className="recurring-toolbar">
+              <form action="/finance/recurring">
+                <label className="form-field">
+                  <span>Tanggal tinjauan</span>
+                  <input type="date" name="date" defaultValue={date} required />
+                </label>
+                <button className="button button-secondary" type="submit">
+                  Tampilkan
+                </button>
+              </form>
+              <Link className="text-link" href="/finance/debts">
+                Lihat utang <ArrowUpRight size={15} />
+              </Link>
+            </div>
+            <div className="summary-grid recurring-summary">
+              <section className="summary-card">
+                <small>Belum dibayar · {dateLabel(date)}</small>
+                <strong>
+                  {rupiah(
+                    agenda
+                      .filter((a) => a.rule.method === "cash")
+                      .reduce((n, a) => n + a.remaining, 0),
+                  )}
+                </strong>
+              </section>
+              <section className="summary-card">
+                <small>Potongan setoran</small>
+                <strong>
+                  {rupiah(
+                    agenda
+                      .filter((a) => a.rule.method === "outlet_offset")
+                      .reduce((n, a) => n + a.remaining, 0),
+                  )}
+                </strong>
+              </section>
+              <section className="summary-card">
+                <small>Cadangan {s.rules.horizon} hari + tunggakan</small>
+                <strong>{rupiah(budget.cash)}</strong>
+              </section>
+            </div>
+            {budget.incomplete > 0 && (
+              <div className="alert alert-warning">
+                {budget.incomplete} jadwal belum lengkap. Lengkapi melalui menu
+                pengaturan tanggungan.
+              </div>
+            )}
+            <div className="recurring-totals period-strip">
+              {frequencies
+                .filter((frequency) =>
+                  active.some((r) => r.frequency === frequency),
+                )
+                .map((frequency) => (
+                  <div key={frequency}>
+                    <small>{frequencyLabel[frequency]}</small>
+                    <strong>
+                      {rupiah(
+                        active
+                          .filter((r) => r.frequency === frequency)
+                          .reduce((n, r) => n + r.amount, 0),
+                      )}
+                    </strong>
+                  </div>
+                ))}
+            </div>
+            {frequencies.map((frequency) => {
+              const rules = active.filter((r) => r.frequency === frequency);
+              if (!rules.length) return null;
+              return (
+                <section className="panel commitment-group" key={frequency}>
+                  <div className="panel-header">
+                    <h2>{frequencyLabel[frequency]}</h2>
+                    <span className="subtle">{rules.length} tanggungan</span>
+                  </div>
+                  <div className="commitment-list">
+                    {rules.map((rule) => {
+                      const due = budget.agenda
+                        .filter(
+                          (a) =>
+                            a.rule.id === rule.id &&
+                            a.date <= date &&
+                            a.remaining > 0,
+                        )
+                        .sort((a, b) => a.date.localeCompare(b.date))[0];
+                      const debt = s.debts.find((d) => d.id === rule.debtId),
+                        attendanceUnknown = due?.attendance === "unknown";
+                      return (
+                        <article
+                          className="recurring-rule commitment-row"
+                          key={rule.id}
+                        >
+                          <div className="commitment-name">
+                            <h3>{rule.name}</h3>
+                            <p>
+                              {scheduleDescription(rule)}
+                              {rule.effectiveFrom > date &&
+                              !["fortnightly", "interval"].includes(
+                                rule.frequency,
+                              )
+                                ? ` · mulai ${dateLabel(rule.effectiveFrom)}`
+                                : ""}
+                            </p>
+                            {debt && (
+                              <Link
+                                className="commitment-debt"
+                                href={`/finance/debts/${debt.id}`}
+                              >
+                                {debt.balanceKnown === false
+                                  ? "Saldo utang belum diisi"
+                                  : `Sisa utang ${rupiah(debtBalance(debt))}`}{" "}
+                                <ArrowUpRight size={12} />
+                              </Link>
+                            )}
+                          </div>
+                          <div className="commitment-amount">
+                            <strong>
+                              {rupiah(due?.remaining ?? rule.amount)}
+                            </strong>
+                            <small>
+                              {due
+                                ? `Untuk ${dateLabel(due.date)}`
+                                : "Sesuai jadwal"}
+                            </small>
+                          </div>
+                          <div className="commitment-actions">
+                            {attendanceUnknown ? (
+                              <CommandButton
+                                kind="attendance"
+                                state={s}
+                                initial={{ ruleId: rule.id, date: due.date }}
+                                label="Kehadiran"
+                                variant="secondary"
+                              />
+                            ) : (
+                              <PaymentButton
+                                state={s}
+                                ruleId={rule.id}
+                                amount={due?.remaining}
+                                chargeDate={due?.date}
+                                disabled={!due || due.date > today()}
+                              />
+                            )}
+                            <details className="action-menu">
+                              <summary aria-label={`Pengaturan ${rule.name}`}>
+                                <MoreHorizontal size={20} />
+                              </summary>
+                              <div className="action-menu-content">
+                                <CommandButton
+                                  kind="recurringRule"
+                                  state={s}
+                                  initial={rule}
+                                  label="Ubah"
+                                  variant="ghost"
+                                />
+                                {rule.attendanceRequired && (
+                                  <CommandButton
+                                    kind="attendance"
+                                    state={s}
+                                    initial={{ ruleId: rule.id, date }}
+                                    label="Kehadiran"
+                                    variant="ghost"
+                                  />
+                                )}
+                                {debt?.balanceKnown === false && (
+                                  <CommandButton
+                                    kind="debtBalanceSet"
+                                    state={s}
+                                    initial={{ debtId: debt.id }}
+                                    label="Isi saldo utang"
+                                    variant="ghost"
+                                  />
+                                )}
+                                {!rule.ongoing && (
+                                  <CommandButton
+                                    kind="recurringSettle"
+                                    state={s}
+                                    initial={{ ruleId: rule.id }}
+                                    label="Tandai lunas"
+                                    variant="ghost"
+                                  />
+                                )}
+                              </div>
+                            </details>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+            <details className="panel commitment-history">
+              <summary>
+                Riwayat pembayaran <span>{s.recurringPayments.length}</span>
+              </summary>
+              <DataTable
+                title="Pembayaran"
+                path="/finance/recurring"
+                searchable={false}
+                columns={[
+                  "Tanggal",
+                  "Tanggungan",
+                  "Nominal",
+                  "Sumber dana",
+                  "Rincian",
+                ]}
+                rows={[...s.recurringPayments].reverse().map((p) => ({
+                  id: p.id,
+                  cells: [
+                    dateLabel(p.date),
+                    s.recurringRules.find((r) => r.id === p.ruleId)?.name,
+                    rupiah(p.amount),
+                    p.method === "outlet_offset"
+                      ? "Potongan setoran"
+                      : s.accounts.find((a) => a.id === p.accountId)?.name,
+                    <Link
+                      key="r"
+                      href={`/records/${p.source}`}
+                      className="text-link"
+                    >
+                      Lihat
+                    </Link>,
+                  ],
+                }))}
+              />
+            </details>
+            {settled.length > 0 && (
+              <details className="panel commitment-history">
+                <summary>
+                  Tanggungan lunas <span>{settled.length}</span>
+                </summary>
+                <div className="settled-list">
+                  {settled.map((r) => (
+                    <div key={r.id}>
+                      <CheckCircle2 size={17} />
+                      <strong>{r.name}</strong>
+                      <StatusBadge tone="success">
+                        Lunas · {dateLabel(r.settledOn)}
+                      </StatusBadge>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
