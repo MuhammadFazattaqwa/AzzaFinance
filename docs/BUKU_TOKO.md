@@ -32,6 +32,14 @@ Pilihan **Produk & lot** mengambil stok produk jadi yang masih tersedia dan belu
 
 Jika tidak ada stok yang memenuhi syarat, formulir menampilkan alasan dan tautan menuju Produksi. Konfirmasi pengiriman dinonaktifkan sampai stok tersedia; stok dan biaya tidak diisi otomatis dari template.
 
+## Koreksi stok awal bahan
+
+Pemilik dapat membuka **Bahan baku → Riwayat pergerakan stok → Koreksi** pada baris Pembukaan → Gudang. Tombol yang sama tersedia melalui **Rincian → Koreksi stok awal**. Isi jumlah dan total nilai stok yang benar, tanggal koreksi, dan alasan, kemudian **Cek ulang → Simpan**.
+
+Koreksi hanya tersedia sebelum bahan dibeli lagi atau digunakan dalam produksi, dengan periode stok awal yang belum dikunci. Stok yang ditampilkan saat membuka formulir harus tetap sama ketika disimpan; data yang sudah berubah meminta pengguna memuat ulang. Tanggal koreksi tidak boleh mendahului pembukaan atau koreksi sebelumnya. Jumlah nol harus bernilai Rp0; perubahan yang sama persis ditolak.
+
+Sistem menyimpan catatan asli, membalik jumlah/nilai sebelumnya melalui pergerakan koreksi, lalu mencatat jumlah/nilai penggantinya. Tidak ada perubahan kas atau laba dari pencatatan ini. Idempotensi, otorisasi pemilik dan RPC atomik yang sama tetap berlaku; tidak memerlukan migrasi tambahan. Koreksi stok yang sudah dipakai dan koreksi produk jadi masih memerlukan alur terpisah yang belum tersedia.
+
 ## Kalkulator produksi
 
 Menu Produksi → **Kalkulator & contoh produksi**, atau `/production/calculator`.

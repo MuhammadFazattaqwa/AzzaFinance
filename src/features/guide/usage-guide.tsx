@@ -357,6 +357,18 @@ export function UsageGuide({ role }: { role: Role }) {
         >
           <h2 id="guide-questions-title">Yang sering membingungkan</h2>
           <details>
+            <summary>Bagaimana memperbaiki stok awal bahan yang salah?</summary>
+            <p>
+              Pemilik membuka Bahan baku → Riwayat pergerakan stok → Koreksi
+              pada catatan pembukaan. Isi jumlah stok yang benar, total nilai
+              stok yang benar, tanggal dan alasan, lalu Cek ulang → Simpan.
+              Catatan awal tetap tersimpan; saldo persediaan diperbarui dengan
+              koreksi terpisah. Jika bahan sudah dibeli lagi, dipakai produksi,
+              atau periode awal dikunci, koreksi ini tidak tersedia agar biaya
+              yang sudah tercatat tetap utuh.
+            </p>
+          </details>
+          <details>
             <summary>Apa yang diisi pada Keterangan stok awal?</summary>
             <p>
               Isi catatan asal stok dan dasar jumlah/nilainya. Contoh: “Sisa

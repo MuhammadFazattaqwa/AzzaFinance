@@ -1216,7 +1216,7 @@ export function Workspace({
                         })()}
                     </div>,
                   ],
-                  `${m.itemId} ${m.from} ${m.to}`,
+                  `${m.itemId} ${m.itemType === "material" ? s.materials.find((item) => item.id === m.itemId)?.name : ref(s, m.itemId)} ${locationLabel(s, m.from)} ${locationLabel(s, m.to)} ${m.date}`,
                 ),
               ),
           )}
