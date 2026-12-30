@@ -43,6 +43,10 @@ import {
 import { DailyBook } from "./reporting/daily-book";
 import { bookFilterSchema } from "./reporting/daily-book-service";
 import { EstimateEditor } from "./production/estimate-editor";
+import {
+  productionStockCorrection,
+  productionStockCorrectionInput,
+} from "./production/stock-correction";
 import { MaterialInventory } from "./materials/material-inventory";
 import { SavedTemplatePurchase } from "./materials/template-purchase-button";
 import {
@@ -426,10 +430,11 @@ export function Workspace({
             "Lot & stok siap",
             [
               "Produk / lot",
-              "Jumlah awal",
+              "Jumlah hasil",
               "Stok gudang",
               "Layak sampai",
               "Sumber",
+              ...(role === "owner" ? ["Tindakan"] : []),
             ],
             s.lots.map((l) =>
               row(
@@ -443,6 +448,28 @@ export function Workspace({
                   l.ready,
                   dateLabel(l.expiresOn),
                   source(l.batchId || l.id),
+                  ...(role === "owner"
+                    ? [
+                        (() => {
+                          const initial = productionStockCorrectionInput(
+                            s,
+                            l.id,
+                          );
+                          return initial ? (
+                            btn(
+                              "correctProductionStock",
+                              "Ubah jumlah",
+                              initial,
+                              "ghost",
+                            )
+                          ) : (
+                            <span className="subtle">
+                              {productionStockCorrection(s, l.id).reason}
+                            </span>
+                          );
+                        })(),
+                      ]
+                    : []),
                 ],
                 ref(s, l.productId),
               ),
@@ -1259,6 +1286,7 @@ export function actionLabel(action: string) {
         account: "Akun / saldo awal",
         openingMaterial: "Stok bahan awal",
         openingStock: "Stok produk awal",
+        correctProductionStock: "Koreksi jumlah hasil produksi",
         openingReceivable: "Piutang awal",
         purchase: "Pembelian",
         production: "Produksi",
@@ -1300,6 +1328,7 @@ function locationLabel(s: State, location: string) {
           warehouse: "Gudang",
           production: "Produksi",
           material_use: "Pemakaian sejak pengecekan",
+          stock_correction: "Koreksi stok produk",
           opening: "Pembukaan",
           opening_correction: "Koreksi stok awal",
           supplier: "Pembelian bahan",
@@ -1803,7 +1832,7 @@ function RecordDetail({
         ? "Rincian produksi"
         : run
           ? "Hasil prioritas tersimpan"
-          : `Rincian ${op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+          : `Rincian ${op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
   const openingCorrection =
     role === "owner" && op?.type === "openingMaterial" && !op.openingCorrection
       ? openingMaterialCorrection(s, id)
@@ -1846,9 +1875,11 @@ function RecordDetail({
                 ? "/distribution"
                 : batch
                   ? "/production"
-                  : op?.type === "openingMaterial"
-                    ? "/materials"
-                    : "/finance/transactions"
+                  : op?.productionStockCorrection || op?.type === "openingStock"
+                    ? "/production"
+                    : op?.type === "openingMaterial"
+                      ? "/materials"
+                      : "/finance/transactions"
         }
         className="back-link"
       >
@@ -2061,6 +2092,24 @@ function RecordDetail({
               ],
             }))}
           />
+        </section>
+      )}
+      {op?.productionStockCorrection && (
+        <section className="panel detail-panel">
+          <h2>Koreksi jumlah hasil produksi</h2>
+          <p>
+            Jumlah hasil {number(op.productionStockCorrection.previousQty)} →{" "}
+            {number(op.productionStockCorrection.qty)}; stok siap{" "}
+            {number(op.productionStockCorrection.previousReady)} →{" "}
+            {number(op.productionStockCorrection.ready)}.
+          </p>
+          <p>{s.audit.find((entry) => entry.source === id)?.reason}</p>
+          <Link
+            className="text-link"
+            href={`/records/${op.productionStockCorrection.originSourceId}`}
+          >
+            Lihat catatan awal →
+          </Link>
         </section>
       )}
       {batch && (

@@ -14,6 +14,7 @@ import {
   openingCorrectionInput,
   openingRecoveryInput,
 } from "@/features/materials/opening-correction";
+import { productionStockCorrectionInput } from "@/features/production/stock-correction";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -468,6 +469,98 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
     });
     expect(current.purchases).toHaveLength(purchasesBefore);
     expect(current.ledger).toEqual([]);
+    const oldUnit = current.products[0].unit,
+      unit =
+        oldUnit === oldUnit.toUpperCase()
+          ? oldUnit.toLowerCase()
+          : oldUnit.toUpperCase(),
+      stockBeforeLabelChange = structuredClone(current.lots);
+    await saveAndRead({ type: "product", ...current.products[0], unit });
+    expect(current.products[0].unit).toBe(unit);
+    expect(current.operations.at(-1)?.productUnitCorrection).toEqual({
+      productId: current.products[0].id,
+      previousUnit: oldUnit,
+      unit,
+    });
+    expect(current.lots).toEqual(stockBeforeLabelChange);
+    expect(current.audit.at(-1)?.reason).toContain("tidak dikonversi");
+    const lotId = current.lots[0].id,
+      originalBatches = structuredClone(current.batches),
+      staleCorrection = productionStockCorrectionInput(current, lotId)!;
+    await saveAndRead({
+      type: "delivery",
+      outletId: current.outlets[0].id,
+      lines: [{ lotId, qty: 5, price: 2200 }],
+    });
+    const correction = {
+      type: "openingStock",
+      ...productionStockCorrectionInput(current, lotId)!,
+      qty: 100,
+      reason: "Salah input hasil produksi",
+    };
+    expect(() =>
+      execute(
+        current,
+        {
+          ...correction,
+          ...staleCorrection,
+          qty: 100,
+          date,
+          key: randomUUID(),
+        },
+        catalogActor,
+      ),
+    ).toThrow("berubah");
+    const correctionSource = await saveAndRead(correction);
+    expect(current.lots[0]).toMatchObject({ qty: 100, ready: 95 });
+    expect(current.batches).toEqual(originalBatches);
+    expect(current.operations.at(-1)?.productionStockCorrection).toMatchObject({
+      lotId,
+      previousQty: 20,
+      qty: 100,
+      previousReady: 15,
+      ready: 95,
+    });
+    expect(
+      current.movements.filter((move) => move.source === correctionSource),
+    ).toMatchObject([
+      { from: "stock_correction", to: "warehouse", qty: "80", cost: 0 },
+    ]);
+    expect(current.ledger).toEqual([]);
+    const catalogOperator = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [catalogOperator]);
+    await db.query(
+      "insert into public.memberships(business_id,user_id,role) values($1,$2,'operator')",
+      [catalogBusiness, catalogOperator],
+    );
+    const forged = execute(
+      current,
+      {
+        ...correction,
+        ...productionStockCorrectionInput(current, lotId),
+        qty: 110,
+        date,
+        key: randomUUID(),
+      },
+      catalogActor,
+    ).state;
+    forged.operations.at(-1)!.actorId = catalogOperator;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        catalogBusiness,
+        catalogOperator,
+        current.revision,
+        JSON.stringify(forged),
+      ]),
+    ).rejects.toThrow("owner_required");
+    const afterRejection = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [catalogBusiness, catalogOwner],
+    );
+    expect(afterRejection.rows[0].state.lots[0]).toMatchObject({
+      qty: 100,
+      ready: 95,
+    });
   });
   it("rejects new fund plans at the database boundary", async () => {
     const result = execute(
@@ -627,7 +720,10 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       sold: string;
       returned: string;
       damaged: string;
-    }>("select sold,returned,damaged from public.distribution_lines");
+    }>(
+      "select sold,returned,damaged from public.distribution_lines where business_id=$1",
+      [business],
+    );
     expect(Number(line.rows[0].returned)).toBe(12);
     const inputs = await db.query<{ count: string }>(
       "select count(*) from public.production_inputs",

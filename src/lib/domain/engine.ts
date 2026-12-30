@@ -35,6 +35,9 @@ import {
 } from "@/features/materials/opening-correction";
 import { normalizedCatalogName } from "@/features/production/owner-catalog";
 import { countMaterialUse } from "@/features/materials/replenishment";
+import { canCorrectProductUnit } from "./product-units";
+import { readyStockIssues } from "./ready-stock";
+import { productionStockCorrection } from "@/features/production/stock-correction";
 
 export { assert, DomainError } from "./errors";
 function find<T extends { id: string }>(items: T[], id: string) {
@@ -539,8 +542,8 @@ export function execute(
     case "product": {
       if (c.id && s.lots.some((l) => l.productId === c.id)) {
         assert(
-          find(s.products, c.id).unit === c.unit,
-          "Satuan produk yang sudah memiliki lot tidak dapat diubah. Buat produk baru untuk satuan berbeda.",
+          canCorrectProductUnit(find(s.products, c.id).unit, c.unit),
+          "Satuan produk ini mengubah arti jumlah stok. Perbaikan label seperti 1 menjadi Biji atau pcs menjadi Biji diperbolehkan. Untuk perubahan isi satuan seperti Biji menjadi Paket, buat produk baru.",
         );
       }
       if (c.id)
@@ -743,6 +746,43 @@ export function execute(
       break;
     }
     case "openingStock": {
+      if (c.correctLotId) {
+        const detail = productionStockCorrection(s, c.correctLotId);
+        assert(detail.eligible, detail.reason);
+        const lot = detail.lot!;
+        assert(
+          lot.qty === c.expectedQty &&
+            lot.ready === c.expectedReady &&
+            lot.disposed === c.expectedDisposed &&
+            lot.disposedCost === c.expectedDisposedCost &&
+            detail.latestMovement?.id === c.expectedMovementId,
+          "Stok produk berubah. Muat ulang lalu periksa kembali jumlah koreksi.",
+        );
+        assert(
+          c.productId === lot.productId &&
+            c.value === lot.totalCost &&
+            c.estimated === lot.estimated &&
+            c.expiresOn === lot.expiresOn,
+          "Koreksi jumlah tidak boleh mengganti produk, biaya atau batas layak jual.",
+        );
+        assert(
+          !s.movements.some(
+            (move) => move.lotId === lot.id && move.date > c.date,
+          ),
+          "Tanggal koreksi tidak boleh mendahului riwayat stok terakhir.",
+        );
+        assert(
+          c.qty >= detail.minimum,
+          `Jumlah produksi minimal ${detail.minimum}, karena sebagian barang sudah keluar dari gudang.`,
+        );
+        assert(
+          c.qty !== lot.qty,
+          "Jumlah belum berubah. Isi jumlah produksi yang benar.",
+        );
+        lot.ready += c.qty - lot.qty;
+        lot.qty = c.qty;
+        break;
+      }
       find(s.products, c.productId);
       assert(c.expiresOn >= c.date, "Masa layak jual sudah lewat.");
       s.lots.push({
@@ -956,10 +996,10 @@ export function execute(
     }
     case "delivery": {
       assert(find(s.outlets, c.outletId).active, "Lapak tidak aktif.");
+      const stockIssue = readyStockIssues(s, c.lines, c.date)[0];
+      assert(!stockIssue, stockIssue?.message ?? "Periksa stok siap kirim.");
       const lines = c.lines.map((l) => {
         const lot = find(s.lots, l.lotId);
-        assert(lot.ready >= l.qty, "Stok produk siap kirim tidak mencukupi.");
-        assert(lot.expiresOn >= c.date, "Lot sudah melewati masa layak jual.");
         lot.ready -= l.qty;
         return { ...l, id: uid(), sold: 0, returned: 0, damaged: 0 };
       });
@@ -1400,6 +1440,8 @@ export function execute(
       break;
     }
     case "directSale": {
+      const stockIssue = readyStockIssues(s, c.lines, c.date)[0];
+      assert(!stockIssue, stockIssue?.message ?? "Periksa stok produk.");
       assert(s.directSales, "Penjualan langsung belum diaktifkan.");
       let outlet = s.outlets.find((o) => o.name === `Pelanggan: ${c.customer}`);
       if (!outlet) {
@@ -1475,6 +1517,16 @@ export function execute(
     draft.postedSource = source;
   }
   recordMovements(previous, s, c, source);
+  const productUnitCorrection =
+    c.type === "product" &&
+    c.id &&
+    find(previous.products, c.id).unit !== c.unit
+      ? {
+          productId: c.id,
+          previousUnit: find(previous.products, c.id).unit,
+          unit: c.unit,
+        }
+      : undefined;
   if (c.type === "openingMaterial")
     assert(
       openingHistoryMatches(s, c.materialId),
@@ -1488,6 +1540,20 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...(c.type === "openingStock" && c.correctLotId
+      ? {
+          productionStockCorrection: {
+            lotId: c.correctLotId,
+            originSourceId:
+              find(previous.lots, c.correctLotId).batchId || c.correctLotId,
+            previousQty: find(previous.lots, c.correctLotId).qty,
+            qty: c.qty,
+            previousReady: find(previous.lots, c.correctLotId).ready,
+            ready: find(s.lots, c.correctLotId).ready,
+          },
+        }
+      : {}),
+    ...(productUnitCorrection ? { productUnitCorrection } : {}),
     ...(c.type === "purchase" && c.materialCounts
       ? {
           materialCount: {
@@ -1529,9 +1595,14 @@ export function execute(
     timestamp,
     actorId: actor.id,
     role: actor.role,
-    action: c.type,
+    action:
+      c.type === "openingStock" && c.correctLotId
+        ? "correctProductionStock"
+        : c.type,
     source,
-    reason,
+    reason: productUnitCorrection
+      ? `Perbaikan nama satuan produk: ${productUnitCorrection.previousUnit} → ${productUnitCorrection.unit}. Jumlah stok dan transaksi tidak dikonversi.`
+      : reason,
   });
   s.revision++;
   return { state: s, sourceId: source, duplicate: false };
@@ -1688,7 +1759,20 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
       );
     }
   }
-  if (c.type === "openingStock")
+  if (c.type === "openingStock" && c.correctLotId) {
+    const lot = find(s.lots, c.correctLotId),
+      delta = lot.qty - find(before.lots, lot.id).qty;
+    move(
+      "product",
+      lot.productId,
+      lot.id,
+      delta > 0 ? "stock_correction" : "warehouse",
+      delta > 0 ? "warehouse" : "stock_correction",
+      Math.abs(delta),
+      0,
+    );
+  }
+  if (c.type === "openingStock" && !c.correctLotId)
     move(
       "product",
       c.productId,

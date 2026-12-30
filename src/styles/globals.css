@@ -1895,6 +1895,13 @@ th:has(.money) {
   color: var(--muted-foreground);
   font-size: 10px;
 }
+.form-field .field-error {
+  color: var(--destructive);
+  line-height: 1.5;
+}
+.form-field [aria-invalid="true"] {
+  border-color: var(--destructive);
+}
 .form-field input,
 .form-field select,
 .form-field textarea {

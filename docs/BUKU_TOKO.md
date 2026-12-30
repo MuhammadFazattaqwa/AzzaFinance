@@ -36,6 +36,12 @@ Pilihan **Produk & lot** mengambil stok produk jadi yang masih tersedia dan belu
 
 Jika tidak ada stok yang memenuhi syarat, formulir menampilkan alasan dan tautan menuju Produksi. Konfirmasi pengiriman dinonaktifkan sampai stok tersedia; stok dan biaya tidak diisi otomatis dari template.
 
+Jika jumlah kirim melebihi stok siap, formulir menampilkan nama produk, total diminta, stok tersedia dan kekurangannya pada baris terkait. Contoh: Tahu Cabai diminta 12, stok siap 10 → kurangi jumlah menjadi maksimal 10, atau catat hasil produksi tambahan yang memang sudah dibuat lalu buka kembali pengiriman. Lot yang sama pada beberapa baris dihitung bersama. Pesan gagal dari server otomatis ditampilkan dan difokuskan, termasuk jika stok berubah selama formulir terbuka; isian tidak dihapus.
+
+### Memperbaiki nama satuan produk
+
+Di **Produk → Ubah**, satuan lama yang keliru berupa angka **1** dapat diperbaiki menjadi nama satuan seperti **Biji**. Koreksi label setara, misalnya `pcs` menjadi `Biji`, serta kapitalisasi juga diperbolehkan. Jumlah stok, pengiriman, harga transaksi lama dan kas tidak dikonversi; audit menyimpan nama satuan sebelum dan sesudahnya. Satuan produk baru wajib menggunakan nama. Perubahan isi satuan seperti Biji menjadi Paket tetap memerlukan produk baru agar jumlah historis tidak berubah makna.
+
 ## Koreksi stok awal bahan
 
 Pemilik dapat membuka **Bahan baku → Riwayat pergerakan stok → Koreksi** pada baris Pembukaan → Gudang. Tombol yang sama tersedia melalui **Rincian → Koreksi stok awal**. Isi **Tanggal stok awal yang benar**, jumlah dan total nilai stok yang benar, serta alasan, kemudian **Cek ulang → Simpan**. Tanggal stok awal boleh diperbaiki ke hari yang lebih awal selama periode terkait belum dikunci dan bahan belum dibeli/dipakai berikutnya. Tanggal pencatatan koreksi mengikuti hari penyimpanan, sedangkan jejak pergerakan mempertahankan tanggal bisnis masing-masing.

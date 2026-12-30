@@ -187,6 +187,19 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  productionStockCorrection?: {
+    lotId: string;
+    originSourceId: string;
+    previousQty: number;
+    qty: number;
+    previousReady: number;
+    ready: number;
+  };
+  productUnitCorrection?: {
+    productId: string;
+    previousUnit: string;
+    unit: string;
+  };
   materialCount?: {
     items: {
       materialId: string;

@@ -6,6 +6,7 @@ import { execute } from "../../src/lib/domain/engine";
 import { emptyState, type Actor } from "../../src/lib/domain/types";
 import { today } from "../../src/lib/formatting";
 import { replenishmentFromTemplate } from "../../src/features/materials/template-purchase";
+import { productionStockCorrectionInput } from "../../src/features/production/stock-correction";
 
 test.use({ screenshot: "off" });
 test("production only records products; remaining materials reduce the next purchase", async ({
@@ -147,6 +148,40 @@ test("production only records products; remaining materials reduce the next purc
   await save();
   expect(state.lots[0].ready).toBe(10);
   expect(state.sales).toEqual([]);
+  const deliveriesBeforeCorrection = structuredClone(state.deliveries),
+    originalBatch = structuredClone(state.batches);
+  await show(
+    20,
+    "correctProductionStock",
+    productionStockCorrectionInput(state, state.lots[0].id)!,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Ubah jumlah hasil produksi" }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Jumlah produksi yang benar", { exact: true })
+    .fill("9");
+  await page.getByRole("button", { name: "Cek ulang", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("minimal 10");
+  expect(state.lots[0].qty).toBe(20);
+  await page
+    .getByLabel("Jumlah produksi yang benar", { exact: true })
+    .fill("22");
+  await expect(
+    page.getByText(/Stok siap setelah koreksi: 12 biji\./),
+  ).toBeVisible();
+  await save();
+  expect(state.lots[0]).toMatchObject({ qty: 22, ready: 12 });
+  expect(state.deliveries).toEqual(deliveriesBeforeCorrection);
+  expect(state.batches).toEqual(originalBatch);
+  await show(21, "delivery", { outletId: outlet });
+  await page
+    .getByLabel("Produk & lot", { exact: true })
+    .selectOption(state.lots[0].id);
+  await page.getByLabel("Jumlah unit jual", { exact: true }).fill("12");
+  await save();
+  expect(state.lots[0].ready).toBe(0);
+  expect(state.deliveries).toHaveLength(2);
   const template = {
     title: "Kebutuhan harian",
     products: [{ name: "Tahu Bakso", qty: 20, price: 2200 }],

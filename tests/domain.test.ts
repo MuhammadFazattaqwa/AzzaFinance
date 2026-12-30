@@ -318,7 +318,7 @@ describe("PRD acceptance: inventory and settlements", () => {
         lines: [{ lotId: lot, qty: 1, price: 2200 }],
         note: "",
       }),
-    ).toThrow("Stok");
+    ).toThrow("stok siap 0");
     expect(f.state).toEqual(snapshot);
   });
   it("AC-04 Monday sales, Tuesday cash, actual receivable and historical returns", () => {

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -15,11 +15,13 @@ import {
 import { Button } from "@/components/ui/button";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
-import { remainingQty, exact, round, sum } from "@/lib/domain/finance";
+import { remainingQty, sum } from "@/lib/domain/finance";
 import { completeReport } from "@/features/settlements/complete-report";
 import { PaymentButton } from "@/features/recurring/payment-dialog";
 import { RuleButton } from "@/features/recurring/rule-dialog";
 import { openingMaterialCorrection } from "@/features/materials/opening-correction";
+import { readyStockIssues } from "@/lib/domain/ready-stock";
+import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
   buildCountedPurchase,
   preparePurchasePlan,
@@ -34,6 +36,7 @@ type Field = {
   default?: string | number | boolean;
   optional?: boolean;
   hint?: string;
+  error?: string;
 };
 type Line = Record<string, string | number | boolean>;
 const factorOptions = [
@@ -202,7 +205,10 @@ export function formConfig(
       hint: "Perubahan harga hanya berlaku untuk transaksi berikutnya.",
       fields: [
         t("name", "Nama produk"),
-        t("unit", "Satuan jual"),
+        {
+          ...t("unit", "Satuan jual"),
+          hint: "Contoh: Biji atau Paket. Perbaikan nama satuan tidak mengubah jumlah stok atau isi kemasan.",
+        },
         m("price", "Harga setoran default (Rp)"),
         check("active", "Produk aktif", true),
       ],
@@ -326,6 +332,17 @@ export function formConfig(
         sel("outletId", "Lapak", outlets),
         m("amount", "Piutang pembukaan (Rp)"),
         t("reason", "Dasar piutang awal"),
+      ],
+    },
+    correctProductionStock: {
+      title: "Ubah jumlah hasil produksi",
+      hint: "Isi total jumlah hasil produksi yang benar, bukan sisa stok gudang. Koreksi hanya menyesuaikan stok siap; pengiriman dan setoran tetap tercatat.",
+      fields: [
+        {
+          ...m("qty", "Jumlah produksi yang benar", 1),
+          hint: "Total hasil produksi untuk lot ini, termasuk barang yang sudah dikirim.",
+        },
+        t("reason", "Alasan koreksi", "Kesalahan input jumlah produksi"),
       ],
     },
     purchase: {
@@ -729,6 +746,13 @@ export function CommandEditor({
     [error, setError] = useState(""),
     [success, setSuccess] = useState(""),
     [review, setReview] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView({ block: "start" });
+      errorRef.current?.focus({ preventScroll: true });
+    }
+  }, [error]);
   const delivery = s.deliveries.find((d) => d.id === values.deliveryId);
   const deductionOutlet =
     kind === "reconcile"
@@ -745,6 +769,7 @@ export function CommandEditor({
   const selectedDeduction =
     deductionRules.find((r) => r.id === deductionRuleId) ?? deductionRules[0];
   function set(key: string, value: unknown) {
+    setError("");
     setValues((v) => ({
       ...v,
       [key]: value,
@@ -798,13 +823,31 @@ export function CommandEditor({
     .filter((l) => l.ready > 0 && l.expiresOn >= String(values.date || today()))
     .map((l) => ({
       value: l.id,
-      label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${l.ready} ${s.products.find((p) => p.id === l.productId)?.unit} siap · biaya ${rupiah(round(exact(l.totalCost).div(l.qty)))}/unit`,
+      label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${l.ready} ${s.products.find((p) => p.id === l.productId)?.unit} siap`,
     }));
   const needsStock = kind === "delivery" || kind === "directSale";
   const stockUnavailable = needsStock && lotOptions.length === 0;
   const materialsUnavailable = kind === "purchase" && s.materials.length === 0;
+  const stockIssues = needsStock
+    ? readyStockIssues(
+        s,
+        lines
+          .filter(
+            (line) => line.lotId && line.qty !== undefined && line.qty !== "",
+          )
+          .map((line) => ({
+            lotId: String(line.lotId),
+            qty: Number(line.qty),
+          })),
+        String(values.date || today()),
+      )
+    : [];
   function field(f: Field, value: unknown, onChange: (v: unknown) => void) {
-    const inputId = `form-${f.key}`;
+    const inputId = `form-${f.key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+    const description =
+      [f.hint ? `${inputId}-hint` : "", f.error ? `${inputId}-error` : ""]
+        .filter(Boolean)
+        .join(" ") || undefined;
     if (f.type === "checkbox")
       return (
         <label key={f.key} className="checkbox-field">
@@ -829,6 +872,8 @@ export function CommandEditor({
             aria-label={f.label}
             value={String(value ?? "")}
             required={!f.optional}
+            aria-invalid={Boolean(f.error)}
+            aria-describedby={description}
             onInvalid={(event) => {
               if (event.currentTarget.validity.valueMissing)
                 event.currentTarget.setCustomValidity(
@@ -873,6 +918,8 @@ export function CommandEditor({
             step={f.type === "number" ? 1 : undefined}
             maxLength={f.type === "text" || !f.type ? 120 : undefined}
             required={!f.optional}
+            aria-invalid={Boolean(f.error)}
+            aria-describedby={description}
             value={String(value ?? "")}
             onChange={(e) =>
               onChange(
@@ -885,7 +932,12 @@ export function CommandEditor({
             }
           />
         )}
-        {f.hint && <small>{f.hint}</small>}
+        {f.hint && <small id={`${inputId}-hint`}>{f.hint}</small>}
+        {f.error && (
+          <small className="field-error" id={`${inputId}-error`}>
+            {f.error}
+          </small>
+        )}
       </label>
     );
   }
@@ -904,6 +956,7 @@ export function CommandEditor({
             variant="ghost"
             onClick={() => {
               setItems([...items, {}]);
+              setError("");
               setReview(false);
             }}
           >
@@ -920,9 +973,20 @@ export function CommandEditor({
             <div className="form-grid">
               {fields.map((f) =>
                 field(
-                  { ...f, key: `${title}-${i}-${f.key}` },
+                  {
+                    ...f,
+                    key: `${title}-${i}-${f.key}`,
+                    ...(needsStock && f.key === "qty"
+                      ? {
+                          error: stockIssues.find(
+                            (issue) => issue.lotId === line.lotId,
+                          )?.message,
+                        }
+                      : {}),
+                  },
                   line[f.key] ?? f.default ?? "",
                   (v) => {
+                    setError("");
                     const lot =
                       f.key === "lotId"
                         ? s.lots.find((l) => l.id === v)
@@ -971,6 +1035,7 @@ export function CommandEditor({
                 aria-label={`Hapus item ${i + 1}`}
                 onClick={() => {
                   setItems(items.filter((_, j) => j !== i));
+                  setError("");
                   setReview(false);
                 }}
               >
@@ -1056,6 +1121,7 @@ export function CommandEditor({
     };
     if (kind === "correctOpeningMaterial" || kind === "recoverOpeningMaterial")
       c.type = "openingMaterial";
+    if (kind === "correctProductionStock") c.type = "openingStock";
     for (const f of config.fields)
       if (f.optional && (c[f.key] === "" || c[f.key] === undefined)) {
         if (
@@ -1140,6 +1206,30 @@ export function CommandEditor({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (stockUnavailable || materialsUnavailable) return;
+    if (kind === "correctProductionStock") {
+      const detail = productionStockCorrection(
+          s,
+          String(initial.correctLotId ?? ""),
+        ),
+        qty = Number(values.qty);
+      const issue = !detail.eligible
+        ? detail.reason
+        : qty < detail.minimum
+          ? `Jumlah produksi minimal ${detail.minimum}, karena sebagian barang sudah keluar dari gudang.`
+          : qty === detail.lot?.qty
+            ? "Jumlah belum berubah. Isi jumlah produksi yang benar."
+            : "";
+      if (issue) {
+        setError(issue);
+        setReview(false);
+        return;
+      }
+    }
+    if (stockIssues.length) {
+      setError(stockIssues[0].message);
+      setReview(false);
+      return;
+    }
     if (checkRemainders) {
       try {
         buildCountedPurchase(s, lines);
@@ -1169,13 +1259,15 @@ export function CommandEditor({
         return;
       }
       setSuccess(
-        kind === "correctOpeningMaterial"
-          ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
-          : kind === "recoverOpeningMaterial"
-            ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
-            : kind === "templateMaterials"
-              ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
-              : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+        kind === "correctProductionStock"
+          ? "Jumlah hasil produksi dan stok siap sudah diperbarui. Pengiriman, setoran dan catatan awal tetap tersimpan."
+          : kind === "correctOpeningMaterial"
+            ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
+            : kind === "recoverOpeningMaterial"
+              ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
+              : kind === "templateMaterials"
+                ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
+                : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
       );
     } catch {
       setError(
@@ -1261,7 +1353,12 @@ export function CommandEditor({
         <form onSubmit={submit}>
           <div className="dialog-body">
             {error && (
-              <div className="alert alert-danger" role="alert">
+              <div
+                className="alert alert-danger"
+                role="alert"
+                ref={errorRef}
+                tabIndex={-1}
+              >
                 <AlertCircle size={18} />
                 <span>{error}</span>
               </div>
@@ -1279,6 +1376,38 @@ export function CommandEditor({
                 </span>
               </div>
             )}
+            {kind === "correctProductionStock" &&
+              (() => {
+                const detail = productionStockCorrection(
+                    s,
+                    String(initial.correctLotId ?? ""),
+                  ),
+                  product = s.products.find(
+                    (item) => item.id === detail.lot?.productId,
+                  ),
+                  ready =
+                    (detail.lot?.ready ?? 0) +
+                    Number(values.qty) -
+                    (detail.lot?.qty ?? 0);
+                return (
+                  <div className="alert alert-info">
+                    <span>
+                      <strong>
+                        {product?.name} · lot{" "}
+                        {String(initial.correctLotId ?? "").slice(0, 8)}
+                      </strong>
+                      <br />
+                      Jumlah tercatat {number(detail.lot?.qty ?? 0)}{" "}
+                      {product?.unit}; stok siap{" "}
+                      {number(detail.lot?.ready ?? 0)} {product?.unit}.
+                      <br />
+                      {Number.isInteger(ready) && ready >= 0
+                        ? `Stok siap setelah koreksi: ${number(ready)} ${product?.unit}.`
+                        : `Jumlah minimal ${detail.minimum}, karena sebagian barang sudah keluar.`}
+                    </span>
+                  </div>
+                );
+              })()}
             {kind === "purchase" &&
               typeof initial.templateTitle === "string" && (
                 <div className="alert alert-info">
