@@ -24,6 +24,11 @@ import { openingMaterialCorrection } from "@/features/materials/opening-correcti
 import { readyStockIssues } from "@/lib/domain/ready-stock";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
+  suggestedOutletDeduction,
+  settlementCash,
+} from "@/features/settlements/outlet-deduction";
+import { receiptNet } from "@/lib/domain/finance";
+import {
   buildDailyPurchase,
   prepareDailyPurchaseLines,
   updateDailyPurchaseLine,
@@ -60,6 +65,11 @@ export function formConfig(
   const accounts = options(s.accounts),
     outlets = options(s.outlets),
     debts = s.debts.map((d) => ({ value: d.id, label: d.creditor }));
+  const settlementAccount = s.accounts.find(
+    (account) =>
+      account.name.trim().toLocaleUpperCase("id").replace(/\s+/g, " ") ===
+      "DANA SETORAN",
+  )?.id;
   const m = (key: string, label: string, def = 0, optional = false): Field => ({
     key,
     label,
@@ -393,7 +403,10 @@ export function formConfig(
           default: today(),
         },
         m("receipt", "Setoran diterima (Rp, boleh nol)"),
-        sel("accountId", "Akun penerima setoran", accounts, true),
+        {
+          ...sel("accountId", "Akun penerima setoran", accounts, true),
+          default: settlementAccount,
+        },
         {
           key: "receiptDate",
           label: "Tanggal uang diterima",
@@ -405,13 +418,28 @@ export function formConfig(
     },
     receipt: {
       title: "Catat setoran saja",
-      hint: "Menambah kas satu kali. Dana disimpan sebagai setoran belum dialokasikan sampai ditautkan ke tagihan.",
+      hint: "Uang masuk ke akun penerima dan otomatis membayar tagihan lapak yang paling lama. Kelebihan uang tetap tersimpan untuk tagihan berikutnya.",
       fields: [
         date,
         sel("outletId", "Lapak", outlets),
-        sel("accountId", "Akun penerima", accounts),
+        {
+          ...sel("accountId", "Akun penerima", accounts),
+          default: settlementAccount,
+        },
         m("amount", "Setoran diterima (Rp)"),
         note,
+      ],
+    },
+    correctReceiptDeduction: {
+      title: "Koreksi potongan setoran",
+      hint: "Mengoreksi setoran yang sebelumnya dimasukkan sebelum potongan. Catatan awal tetap tersimpan; selisih kas dan pembayaran tanggungan dicatat bersama pada tanggal setoran asal.",
+      fields: [
+        m("amount", "Potongan setoran (Rp)"),
+        t(
+          "note",
+          "Alasan koreksi",
+          "Setoran sebelumnya dicatat sebelum potongan Mama Titik.",
+        ),
       ],
     },
     allocate: {
@@ -424,7 +452,7 @@ export function formConfig(
           "Setoran",
           s.receipts.map((r) => ({
             value: r.id,
-            label: `${s.outlets.find((o) => o.id === r.outletId)?.name} · ${dateLabel(r.date)} · ${rupiah(r.amount)} · ${r.id.slice(0, 6)}`,
+            label: `${s.outlets.find((o) => o.id === r.outletId)?.name} · ${dateLabel(r.date)} · ${rupiah(receiptNet(s, r.id))} · ${r.id.slice(0, 6)}`,
           })),
         ),
         sel(
@@ -728,18 +756,17 @@ export function CommandEditor({
   );
   const initialDeduction = initial.deduction as
     { ruleId?: string; amount?: number; chargeDate?: string } | undefined;
-  const [deductionEnabled, setDeductionEnabled] = useState(
-      Boolean(initialDeduction),
-    ),
+  const [deductionEnabledOverride, setDeductionEnabled] = useState<
+      boolean | undefined
+    >(initialDeduction ? true : undefined),
     [deductionRuleId, setDeductionRuleId] = useState(
       initialDeduction?.ruleId ?? "",
     ),
-    [deductionAmount, setDeductionAmount] = useState(
-      initialDeduction?.amount ?? 50000,
-    ),
-    [deductionDate, setDeductionDate] = useState(
-      initialDeduction?.chargeDate ??
-        String(initial.receiptDate ?? initial.date ?? today()),
+    [deductionAmountOverride, setDeductionAmount] = useState<
+      number | undefined
+    >(initialDeduction?.amount),
+    [deductionDateOverride, setDeductionDate] = useState<string | undefined>(
+      initialDeduction?.chargeDate,
     );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -765,8 +792,48 @@ export function CommandEditor({
       r.method === "outlet_offset" &&
       r.outletId === deductionOutlet,
   );
+  const usesGross =
+    initial.receiptBasis !== "net" &&
+    !(
+      initial.receiptBasis === undefined &&
+      (initial.draftId || initialDeduction)
+    );
+  const enteredReceipt = Number(
+    (kind === "reconcile" ? values.receipt : values.amount) || 0,
+  );
+  const deductionDate =
+    deductionDateOverride ??
+    String(
+      (kind === "reconcile" ? values.receiptDate : values.date) || today(),
+    );
+  const suggestedDeduction = suggestedOutletDeduction(
+    s,
+    deductionOutlet ? String(deductionOutlet) : undefined,
+    deductionDate,
+    enteredReceipt > 0 ? (usesGross ? enteredReceipt : Infinity) : 0,
+    deductionRuleId,
+  );
   const selectedDeduction =
-    deductionRules.find((r) => r.id === deductionRuleId) ?? deductionRules[0];
+    deductionRules.find((r) => r.id === deductionRuleId) ??
+    suggestedDeduction?.rule ??
+    deductionRules[0];
+  const deductionEnabled =
+    deductionEnabledOverride ?? Boolean(suggestedDeduction);
+  const deductionAmount =
+    deductionAmountOverride ?? suggestedDeduction?.amount ?? 0;
+  const deductionToPost =
+    deductionEnabled && selectedDeduction ? deductionAmount : 0;
+  const netReceiptPreview = usesGross
+    ? Math.max(0, enteredReceipt - deductionToPost)
+    : enteredReceipt;
+  const displayFields = config.fields.map((field) =>
+    usesGross &&
+    deductionRules.length > 0 &&
+    ((kind === "receipt" && field.key === "amount") ||
+      (kind === "reconcile" && field.key === "receipt"))
+      ? { ...field, label: "Setoran sebelum potongan (Rp)" }
+      : field,
+  );
   function set(key: string, value: unknown) {
     setError("");
     setValues((v) => ({
@@ -780,6 +847,12 @@ export function CommandEditor({
         : {}),
     }));
     if (key === "deliveryId") setDispositions({});
+    if (key === "deliveryId" || key === "outletId") {
+      setDeductionEnabled(undefined);
+      setDeductionAmount(undefined);
+      setDeductionDate(undefined);
+      setDeductionRuleId("");
+    }
     if (key === "outletId" && kind === "delivery") {
       const outlet = s.outlets.find((o) => o.id === value);
       setLines((items) =>
@@ -1121,6 +1194,10 @@ export function CommandEditor({
     if (kind === "correctOpeningMaterial" || kind === "recoverOpeningMaterial")
       c.type = "openingMaterial";
     if (kind === "correctProductionStock") c.type = "openingStock";
+    if (kind === "correctReceiptDeduction") {
+      c.type = "recurringPay";
+      c.confirmDate = false;
+    }
     for (const f of config.fields)
       if (f.optional && (c[f.key] === "" || c[f.key] === undefined)) {
         if (
@@ -1144,6 +1221,8 @@ export function CommandEditor({
       c.weekday = Number(c.weekday);
     if (kind === "outlet") c.prices = prices;
     if (["reconcile", "receipt"].includes(kind)) {
+      c.receiptBasis = usesGross ? "gross" : "net";
+      if (kind === "receipt") c.autoAllocate = true;
       if (deductionEnabled && selectedDeduction)
         c.deduction = {
           ruleId: selectedDeduction.id,
@@ -1206,6 +1285,23 @@ export function CommandEditor({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (stockUnavailable || materialsUnavailable) return;
+    if (["reconcile", "receipt"].includes(kind)) {
+      try {
+        if (deductionEnabled && selectedDeduction && deductionAmount <= 0)
+          throw new Error("Isi nominal potongan lebih dari nol.");
+        settlementCash(
+          enteredReceipt,
+          deductionToPost,
+          usesGross ? "gross" : "net",
+        );
+      } catch (error) {
+        setError(
+          error instanceof Error ? error.message : "Periksa potongan setoran.",
+        );
+        setReview(false);
+        return;
+      }
+    }
     if (kind === "correctProductionStock") {
       const detail = productionStockCorrection(
           s,
@@ -1259,15 +1355,17 @@ export function CommandEditor({
         return;
       }
       setSuccess(
-        kind === "correctProductionStock"
-          ? "Jumlah hasil produksi dan stok siap sudah diperbarui. Pengiriman, setoran dan catatan awal tetap tersimpan."
-          : kind === "correctOpeningMaterial"
-            ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
-            : kind === "recoverOpeningMaterial"
-              ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
-              : kind === "templateMaterials"
-                ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
-                : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+        kind === "correctReceiptDeduction"
+          ? "Potongan tersimpan. Kas diterima sudah dikoreksi tanpa menghapus setoran asal; tanggungan terkait juga diperbarui."
+          : kind === "correctProductionStock"
+            ? "Jumlah hasil produksi dan stok siap sudah diperbarui. Pengiriman, setoran dan catatan awal tetap tersimpan."
+            : kind === "correctOpeningMaterial"
+              ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
+              : kind === "recoverOpeningMaterial"
+                ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
+                : kind === "templateMaterials"
+                  ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
+                  : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
       );
     } catch {
       setError(
@@ -1363,6 +1461,38 @@ export function CommandEditor({
                 <span>{error}</span>
               </div>
             )}
+            {kind === "correctReceiptDeduction" &&
+              (() => {
+                const receipt = s.receipts.find(
+                    (item) => item.id === initial.fromReceiptId,
+                  ),
+                  before = receipt ? receiptNet(s, receipt.id) : 0;
+                return (
+                  <div className="alert alert-info">
+                    <span>
+                      <strong>
+                        {
+                          s.outlets.find(
+                            (outlet) => outlet.id === receipt?.outletId,
+                          )?.name
+                        }{" "}
+                        · {dateLabel(receipt?.date ?? "")}
+                      </strong>
+                      <br />
+                      Tercatat {rupiah(before)}; potongan{" "}
+                      {rupiah(Number(values.amount) || 0)}; kas yang benar{" "}
+                      {rupiah(before - (Number(values.amount) || 0))}.<br />
+                      Koreksi memakai akun{" "}
+                      {
+                        s.accounts.find(
+                          (account) => account.id === receipt?.accountId,
+                        )?.name
+                      }
+                      . Pastikan ini sesuai uang yang benar-benar diterima.
+                    </span>
+                  </div>
+                );
+              })()}
             {kind === "templateMaterials" && (
               <div className="alert alert-info">
                 <span>
@@ -1479,7 +1609,7 @@ export function CommandEditor({
               </p>
             )}
             <div className="form-grid">
-              {config.fields.map((f) =>
+              {displayFields.map((f) =>
                 field(f, values[f.key], (v) => set(f.key, v)),
               )}
             </div>
@@ -1494,16 +1624,15 @@ export function CommandEditor({
                       setReview(false);
                     }}
                   />
-                  <span>
-                    Catat potongan tanggungan langsung dari setoran toko
-                  </span>
+                  <span>Potong tanggungan otomatis dari setoran toko</span>
                 </label>
                 {deductionEnabled && (
                   <>
                     <p className="subtle">
-                      Isi setoran dengan uang neto yang benar-benar diterima.
-                      Potongan di bawah mengurangi tagihan dan tanggungan; tidak
-                      menambah kas atau membuat kas keluar kedua.
+                      {usesGross
+                        ? "Isi jumlah sebelum potongan. Kas yang dicatat adalah jumlah tersebut dikurangi potongan di bawah."
+                        : "Draf lama memakai kas neto yang benar-benar diterima; kolom setoran tidak dikurangi lagi."}{" "}
+                      Potongan juga mengurangi tanggungan dan tagihan toko.
                     </p>
                     <div className="form-grid">
                       <label className="form-field">
@@ -1512,6 +1641,7 @@ export function CommandEditor({
                           value={selectedDeduction?.id ?? ""}
                           onChange={(e) => {
                             setDeductionRuleId(e.target.value);
+                            setDeductionAmount(undefined);
                             setReview(false);
                           }}
                         >
@@ -1556,7 +1686,23 @@ export function CommandEditor({
                     </p>
                   </>
                 )}
+                {!deductionEnabled && !suggestedDeduction && (
+                  <p className="subtle">
+                    Tidak ada sisa tanggungan yang jatuh tempo untuk tanggal
+                    ini. Potongan yang sudah tercatat tidak diterapkan dua kali.
+                  </p>
+                )}
               </section>
+            )}
+            {kind === "receipt" && deductionRules.length > 0 && (
+              <div className="posting-preview">
+                <span>
+                  Potongan<strong>{rupiah(deductionToPost)}</strong>
+                </span>
+                <span>
+                  Kas diterima<strong>{rupiah(netReceiptPreview)}</strong>
+                </span>
+              </div>
             )}
             {kind === "outlet" && (
               <details className="form-details">
@@ -1774,7 +1920,7 @@ export function CommandEditor({
                   </span>
                   <span>
                     Kas diterima
-                    <strong>{rupiah(Number(values.receipt || 0))}</strong>
+                    <strong>{rupiah(netReceiptPreview)}</strong>
                   </span>
                   <span>
                     {deductionEnabled && selectedDeduction
@@ -1783,7 +1929,7 @@ export function CommandEditor({
                     <strong>
                       {rupiah(
                         revenuePreview -
-                          Number(values.receipt || 0) -
+                          netReceiptPreview -
                           (deductionEnabled && selectedDeduction
                             ? deductionAmount
                             : 0),
@@ -1829,7 +1975,7 @@ export function CommandEditor({
                       </dd>
                     </div>
                   )}
-                  {config.fields
+                  {displayFields
                     .filter(
                       (f) =>
                         f.type !== "checkbox" &&
@@ -1848,6 +1994,19 @@ export function CommandEditor({
                         </dd>
                       </div>
                     ))}
+                  {["receipt", "reconcile"].includes(kind) &&
+                    deductionToPost > 0 && (
+                      <>
+                        <div>
+                          <dt>Potongan tanggungan</dt>
+                          <dd>{rupiah(deductionToPost)}</dd>
+                        </div>
+                        <div>
+                          <dt>Kas benar-benar diterima</dt>
+                          <dd>{rupiah(netReceiptPreview)}</dd>
+                        </div>
+                      </>
+                    )}
                 </dl>
               </div>
             )}

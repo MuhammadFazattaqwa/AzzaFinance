@@ -18,6 +18,8 @@ import {
   outletDue,
   saleDue,
   receiptFree,
+  receiptNet,
+  receiptDeducted,
   sum,
   remainingQty,
   deliveryStatus,
@@ -57,6 +59,7 @@ import {
 } from "./materials/opening-correction";
 import { RecurringPage } from "./recurring/recurring-page";
 import { recurringBudget } from "./recurring/schedule";
+import { receiptDeductionCorrectionInput } from "./settlements/outlet-deduction";
 import { z } from "zod";
 const titles: Record<string, [string, string, string, string]> = {
   products: [
@@ -630,31 +633,58 @@ export function Workspace({
               [
                 "Diterima",
                 "Lapak",
-                "Setoran",
+                "Kas diterima",
                 "Belum dialokasikan",
                 "Tindakan",
               ],
-              [...s.receipts]
-                .reverse()
-                .map((x) =>
-                  row(
-                    x.id,
-                    [
-                      dateLabel(x.date),
-                      s.outlets.find((o) => o.id === x.outletId)?.name,
-                      money(x.amount),
-                      money(receiptFree(s, x.id)),
-                      btn(
-                        "allocate",
-                        "Alokasikan",
-                        { receiptId: x.id },
-                        "ghost",
-                      ),
-                    ],
+              [...s.receipts].reverse().map((x) =>
+                row(
+                  x.id,
+                  [
+                    dateLabel(x.date),
                     s.outlets.find((o) => o.id === x.outletId)?.name,
-                  ),
+                    <span key="cash">
+                      {money(receiptNet(s, x.id))}
+                      {receiptDeducted(s, x.id) > 0 && (
+                        <small className="cell-sub">
+                          Potongan {rupiah(receiptDeducted(s, x.id))}
+                        </small>
+                      )}
+                    </span>,
+                    money(receiptFree(s, x.id)),
+                    <div className="row-actions" key="actions">
+                      {role === "owner" &&
+                        receiptDeductionCorrectionInput(s, x.id) &&
+                        btn(
+                          "correctReceiptDeduction",
+                          "Terapkan potongan",
+                          receiptDeductionCorrectionInput(s, x.id)!,
+                          "ghost",
+                        )}
+                      {receiptFree(s, x.id) > 0 ? (
+                        btn(
+                          "allocate",
+                          "Alokasikan",
+                          { receiptId: x.id },
+                          "ghost",
+                        )
+                      ) : (
+                        <span className="subtle">Sudah dialokasikan</span>
+                      )}
+                    </div>,
+                  ],
+                  s.outlets.find((o) => o.id === x.outletId)?.name,
                 ),
+              ),
             )}
+          {path === "settlements" && (
+            <p className="inline-note">
+              Belum dialokasikan adalah kas yang belum dikaitkan ke tagihan
+              penjualan. Setoran baru otomatis dikaitkan ke tagihan lapak;
+              alokasi tidak mengurangi kas. Potongan tanggungan dicatat
+              terpisah; kas masuk memakai jumlah setelah potongan.
+            </p>
+          )}
         </>
       );
       break;
@@ -1225,6 +1255,7 @@ export function categoryLabel(category: string) {
       {
         opening: "Saldo pembukaan",
         receipt: "Setoran lapak",
+        receipt_adjustment: "Koreksi setoran",
         purchase: "Pembelian bahan",
         production: "Biaya langsung produksi",
         transfer: "Transfer internal",
@@ -1809,7 +1840,7 @@ function RecordDetail({
           ? "Rincian produksi"
           : run
             ? "Hasil prioritas tersimpan"
-            : `Rincian ${op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+            : `Rincian ${op?.receiptDeductionCorrection ? "koreksi potongan setoran" : op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
   const openingCorrection =
     role === "owner" && op?.type === "openingMaterial" && !op.openingCorrection
       ? openingMaterialCorrection(s, id)
@@ -1826,9 +1857,14 @@ function RecordDetail({
   const cash = s.ledger.filter((x) =>
     outlet
       ? s.receipts.some(
-          (r) => r.outletId === outlet.id && r.source === x.source,
+          (r) =>
+            r.outletId === outlet.id &&
+            (r.source === x.source || r.id === x.receiptId),
         )
-      : x.source === (receipt?.source ?? id),
+      : x.source === (receipt?.source ?? id) ||
+        s.receipts.some(
+          (r) => (r.source === id || r.id === id) && r.id === x.receiptId,
+        ),
   );
   const linkedDeliveries = outlet
     ? s.deliveries.filter((d) => d.outletId === outlet.id)
@@ -2070,6 +2106,23 @@ function RecordDetail({
               }))}
           />
         </>
+      )}
+      {op?.receiptDeductionCorrection && (
+        <section className="panel detail-panel">
+          <h2>Koreksi potongan setoran</h2>
+          <p>
+            Setoran tercatat{" "}
+            {rupiah(op.receiptDeductionCorrection.previousAmount)} − potongan{" "}
+            {rupiah(op.receiptDeductionCorrection.amount)} = kas diterima{" "}
+            {rupiah(op.receiptDeductionCorrection.netAmount)}.
+          </p>
+          <Link
+            className="text-link"
+            href={`/records/${op.receiptDeductionCorrection.receiptId}`}
+          >
+            Lihat setoran asal →
+          </Link>
+        </section>
       )}
       {op?.materialCount && (
         <section className="panel detail-panel">

@@ -272,14 +272,26 @@ export function UsageGuide({ role }: { role: Role }) {
               </p>
               <p className="guide-note">
                 Jika menerima uang belakangan, gunakan{" "}
-                <strong>Catat setoran saja</strong>, lalu{" "}
-                <strong>Alokasikan setoran</strong> ke tagihan lapak. Setoran
-                yang sudah diisi saat rekonsiliasi cukup dicatat sekali.
+                <strong>Catat setoran saja</strong>. Akun DANA SETORAN terpilih
+                otomatis jika sudah tersedia, dan uangnya langsung dikaitkan ke
+                tagihan lapak yang paling lama. Kelebihan uang tersimpan untuk
+                tagihan berikutnya. Setoran yang sudah diisi saat rekonsiliasi
+                cukup dicatat sekali.
               </p>
               <p className="guide-note">
-                Mama Titik: isi setoran sebesar uang neto yang diterima, lalu
-                gunakan potongan tanggungan pada formulir yang sama. Potongan
-                tidak dicatat lagi sebagai pengeluaran kas terpisah.
+                Mama Titik: isi <strong>Setoran sebelum potongan</strong>. Jika
+                tanggungan hari itu belum dibayar, potongan Rp50.000 otomatis
+                terisi. Contoh Rp223.500 dikurangi Rp50.000 menghasilkan kas
+                diterima Rp173.500. Periksa ringkasan sebelum menyimpan; jangan
+                catat potongan lagi sebagai pengeluaran kas.
+              </p>
+              <p className="guide-note">
+                Angka <strong>Belum dialokasikan</strong> berarti uang yang
+                belum dikaitkan ke tagihan penjualan. Untuk setoran lama yang
+                keliru dicatat sebelum potongan, pemilik dapat memakai{" "}
+                <strong>Terapkan potongan</strong> pada baris setoran jika
+                tersedia. Riwayat awal tetap tersimpan; pembayaran tanggungan
+                yang sudah tercatat tidak dibayar dua kali.
               </p>
             </GuideStep>
             {owner && (
@@ -383,6 +395,17 @@ export function UsageGuide({ role }: { role: Role }) {
               Jumlah produksi adalah barang yang dibuat. Omzet berasal dari
               barang yang benar-benar terjual. Setoran adalah uang yang
               diterima. Ketiganya dicatat pada tahap dan tanggal masing-masing.
+            </p>
+          </details>
+          <details>
+            <summary>Untuk apa Alokasikan setoran?</summary>
+            <p>
+              Alokasi menghubungkan uang yang sudah diterima dengan tagihan
+              lapak. Contoh tagihan Rp100.000 dibayar Rp100.000: kas bertambah
+              sekali dan sisa tagihan menjadi nol. Alokasi tidak memotong kas
+              atau membayar tanggungan. Setoran baru otomatis dialokasikan;
+              tombol manual membantu catatan lama yang belum terhubung. Potongan
+              Mama Titik Rp50.000 dicatat terpisah.
             </p>
           </details>
           <details>

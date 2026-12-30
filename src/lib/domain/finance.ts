@@ -64,13 +64,77 @@ export function saleDue(s: State, saleId: string) {
 export function receiptFree(s: State, receiptId: string) {
   const r = s.receipts.find((x) => x.id === receiptId);
   return r
-    ? r.amount -
+    ? receiptNet(s, r.id) -
         sum(
           s.allocations
             .filter((a) => a.receiptId === receiptId)
             .map((a) => a.amount),
         )
     : 0;
+}
+export function receiptNet(s: State, receiptId: string) {
+  const receipt = s.receipts.find((item) => item.id === receiptId);
+  return receipt
+    ? receipt.amount +
+        sum(
+          s.ledger
+            .filter(
+              (entry) =>
+                entry.category === "receipt_adjustment" &&
+                entry.receiptId === receiptId,
+            )
+            .map((entry) => entry.amount),
+        )
+    : 0;
+}
+export function receiptDeducted(s: State, receiptId: string) {
+  const receipt = s.receipts.find((item) => item.id === receiptId);
+  if (!receipt) return 0;
+  const sources = new Set([
+    receipt.source,
+    ...s.ledger
+      .filter((entry) => entry.receiptId === receiptId)
+      .map((entry) => entry.source),
+  ]);
+  const offsetIds = new Set(
+    s.ledger
+      .filter((entry) => entry.receiptId === receiptId)
+      .flatMap((entry) => entry.offsetIds ?? []),
+  );
+  return sum(
+    s.offsets
+      .filter(
+        (offset) =>
+          (sources.has(offset.source) || offsetIds.has(offset.id)) &&
+          offset.outletId === receipt.outletId,
+      )
+      .map((offset) => offset.amount),
+  );
+}
+export function cashFlow(entries: State["ledger"]) {
+  const adjustments = sum(
+    entries
+      .filter((entry) => entry.category === "receipt_adjustment")
+      .map((entry) => entry.amount),
+  );
+  return {
+    incoming:
+      sum(
+        entries
+          .filter((entry) => entry.amount > 0)
+          .map((entry) => entry.amount),
+      ) + adjustments,
+    outgoing: Math.abs(
+      sum(
+        entries
+          .filter(
+            (entry) =>
+              entry.amount < 0 && entry.category !== "receipt_adjustment",
+          )
+          .map((entry) => entry.amount),
+      ),
+    ),
+  };
 }
 export function outletDue(s: State, outletId: string) {
   return sum(

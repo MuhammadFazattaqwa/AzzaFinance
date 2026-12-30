@@ -105,6 +105,10 @@ export const commandSchema = z.discriminatedUnion("type", [
       .optional(),
     confirmDate: z.boolean().default(false),
     note,
+    fromReceiptId: id.optional(),
+    expectedReceiptAmount: money.optional(),
+    expectedReceiptFree: money.optional(),
+    existingOffsetIds: z.array(id).max(50).optional(),
   }),
   z.object({
     ...base,
@@ -286,6 +290,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("reconcile"),
+    receiptBasis: z.enum(["gross", "net"]).optional(),
     deduction: deduction.optional(),
     deliveryId: id,
     salesDate: date,
@@ -310,6 +315,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("receipt"),
+    receiptBasis: z.enum(["gross", "net"]).optional(),
+    autoAllocate: z.boolean().optional(),
     deduction: deduction.optional(),
     outletId: id,
     accountId: id,

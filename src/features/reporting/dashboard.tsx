@@ -23,6 +23,7 @@ import {
   sum,
   protectedTotal,
   priority,
+  receiptNet,
 } from "@/lib/domain/finance";
 import { rupiah, dateLabel, today } from "@/lib/formatting";
 import { report, type ReportFilter } from "./service";
@@ -307,7 +308,7 @@ export function Dashboard({
                       x.date >= filter.from &&
                       x.date <= filter.to,
                   )
-                  .map((x) => x.amount),
+                  .map((x) => receiptNet(s, x.id)),
               );
             return {
               id: o.id,

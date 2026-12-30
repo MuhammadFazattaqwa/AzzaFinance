@@ -1,5 +1,5 @@
 import type { State } from "@/lib/domain/types";
-import { sum, remainingQty, saleDue } from "@/lib/domain/finance";
+import { sum, remainingQty, saleDue, cashFlow } from "@/lib/domain/finance";
 import { addDays } from "@/lib/formatting";
 export type ReportFilter = {
   from: string;
@@ -99,10 +99,7 @@ export function report(s: State, f: ReportFilter) {
   const external = ledger.filter(
     (x) => !["transfer", "opening"].includes(x.category),
   );
-  const incoming = sum(
-      external.filter((x) => x.amount > 0).map((x) => x.amount),
-    ),
-    outgoing = -sum(external.filter((x) => x.amount < 0).map((x) => x.amount));
+  const { incoming, outgoing } = cashFlow(external);
   const pending = s.deliveries.filter(
     (d) =>
       d.date <= f.to &&
@@ -187,8 +184,8 @@ export function report(s: State, f: ReportFilter) {
                 )
                 .map((p) => p.amount),
             )),
-      masuk: sum(dailyCash.filter((x) => x.amount > 0).map((x) => x.amount)),
-      keluar: -sum(dailyCash.filter((x) => x.amount < 0).map((x) => x.amount)),
+      masuk: cashFlow(dailyCash).incoming,
+      keluar: cashFlow(dailyCash).outgoing,
     };
   });
   return {

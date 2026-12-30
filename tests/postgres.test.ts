@@ -16,6 +16,8 @@ import {
 } from "@/features/materials/opening-correction";
 import { productionStockCorrectionInput } from "@/features/production/stock-correction";
 import { dailyMaterialPurchases } from "@/features/materials/daily-purchases";
+import { receiptDeductionCorrectionInput } from "@/features/settlements/outlet-deduction";
+import { receiptNet, receiptFree, receiptDeducted } from "@/lib/domain/finance";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -1148,6 +1150,183 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
     });
     expect(state.ledger).toEqual(before);
   });
+  it.each(["new", "standalone", "sameReceipt"])(
+    "corrects a gross Mama Titik receipt through append-only entries (payment source: %s)",
+    async (paymentMode) => {
+      const reuseExisting = paymentMode !== "new";
+      const correctionBusiness = randomUUID(),
+        correctionOwner = randomUUID(),
+        correctionOperator = randomUUID();
+      await db.query("insert into auth.users(id) values($1),($2)", [
+        correctionOwner,
+        correctionOperator,
+      ]);
+      await db.query("select public.bootstrap_business($1,$2,$3)", [
+        correctionBusiness,
+        correctionOwner,
+        "Koreksi setoran uji",
+      ]);
+      await db.query(
+        "insert into public.memberships(business_id,user_id,role) values($1,$2,'operator')",
+        [correctionBusiness, correctionOperator],
+      );
+      const correctionActor: Actor = {
+        id: correctionOwner,
+        businessId: correctionBusiness,
+        role: "owner",
+      };
+      let current = emptyState(correctionBusiness);
+      const save = async (command: Record<string, unknown>) => {
+        const result = execute(
+          current,
+          { date: today(), key: randomUUID(), ...command },
+          correctionActor,
+        );
+        await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+          correctionBusiness,
+          correctionOwner,
+          current.revision,
+          JSON.stringify(result.state),
+        ]);
+        current = (
+          await db.query<{ state: State }>(
+            "select public.read_business($1,$2) as state",
+            [correctionBusiness, correctionOwner],
+          )
+        ).rows[0].state;
+        return result.sourceId;
+      };
+      await save({ type: "recurringImport" });
+      const mama = current.recurringRules.find((rule) =>
+        rule.code.endsWith("-mama-titik"),
+      )!;
+      const accountId = await save({
+        type: "account",
+        name: "Kas setoran",
+        kind: "cash",
+        opening: 0,
+        protected: false,
+      });
+      const invoice = await save({
+        type: "openingReceivable",
+        outletId: mama.outletId,
+        amount: reuseExisting ? 223500 : 173500,
+        reason: "Tagihan yang sudah tercatat",
+      });
+      if (paymentMode === "standalone")
+        await save({
+          type: "recurringPay",
+          ruleId: mama.id,
+          chargeDate: today(),
+          amount: 50000,
+        });
+      await save({
+        type: "receipt",
+        outletId: mama.outletId,
+        accountId,
+        amount: 223500,
+        ...(paymentMode === "sameReceipt"
+          ? {
+              deduction: {
+                ruleId: mama.id,
+                chargeDate: today(),
+                amount: 50000,
+              },
+            }
+          : {}),
+      });
+      const receiptId = current.receipts[0].id;
+      if (paymentMode !== "sameReceipt")
+        await save({
+          type: "allocate",
+          receiptId,
+          saleId: invoice,
+          amount: 173500,
+        });
+      const before = structuredClone(current),
+        command = {
+          type: "recurringPay",
+          ...receiptDeductionCorrectionInput(current, receiptId)!,
+        };
+      const forged = execute(
+        current,
+        { ...command, date: today(), key: randomUUID() },
+        correctionActor,
+      ).state;
+      forged.operations.at(-1)!.actorId = correctionOperator;
+      await expect(
+        db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+          correctionBusiness,
+          correctionOperator,
+          current.revision,
+          JSON.stringify(forged),
+        ]),
+      ).rejects.toThrow("owner_required");
+      await save(command);
+      expect(current.receipts).toEqual(before.receipts);
+      expect(current.allocations).toEqual(before.allocations);
+      expect(receiptNet(current, receiptId)).toBe(173500);
+      expect(receiptDeducted(current, receiptId)).toBe(50000);
+      expect(receiptFree(current, receiptId)).toBe(0);
+      expect(current.ledger.at(-1)).toMatchObject({
+        receiptId,
+        amount: -50000,
+        category: "receipt_adjustment",
+      });
+      expect(
+        current.operations.at(-1)?.receiptDeductionCorrection,
+      ).toMatchObject({ receiptId, previousAmount: 223500, netAmount: 173500 });
+      expect(current.recurringPayments.at(-1)).toMatchObject({
+        amount: 50000,
+        method: "outlet_offset",
+      });
+      if (reuseExisting) {
+        expect(current.recurringPayments).toEqual(before.recurringPayments);
+        expect(current.debtPayments).toEqual(before.debtPayments);
+        expect(current.offsets).toEqual(before.offsets);
+        expect(current.ledger.at(-1)?.offsetIds).toEqual([
+          before.offsets[0].id,
+        ]);
+      }
+      const cash = await db.query<{ amount: string }>(
+        "select sum(amount) amount from public.ledger_entries where business_id=$1",
+        [correctionBusiness],
+      );
+      expect(Number(cash.rows[0].amount)).toBe(173500);
+      if (paymentMode === "sameReceipt") {
+        const ordinaryOutlet = await save({
+          type: "outlet",
+          name: "Lapak lain",
+          contact: "",
+          schedule: "",
+          prices: {},
+        });
+        const tagihan = await save({
+          type: "openingReceivable",
+          outletId: ordinaryOutlet,
+          amount: 17600,
+          reason: "Tagihan lapak lain",
+        });
+        await save({
+          type: "receipt",
+          outletId: ordinaryOutlet,
+          accountId,
+          amount: 17600,
+          receiptBasis: "gross",
+          autoAllocate: true,
+        });
+        const latestReceipt = current.receipts.at(-1)!;
+        expect(receiptFree(current, latestReceipt.id)).toBe(0);
+        expect(current.allocations.at(-1)).toMatchObject({
+          receiptId: latestReceipt.id,
+          saleId: tagihan,
+          amount: 17600,
+        });
+        expect(current.recurringPayments).toEqual(before.recurringPayments);
+        expect(current.offsets).toEqual(before.offsets);
+      }
+    },
+  );
   it("operator RLS hides debt records but allows operational records", async () => {
     await post({
       type: "debt",

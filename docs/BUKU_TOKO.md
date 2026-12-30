@@ -94,6 +94,10 @@ Buka **Buku toko harian** di navigasi atau `/daily-book`.
 
 Nilai Rupiah di setiap jenis barang adalah **nilai penjualan terkonfirmasi jenis tersebut**, bukan pembagian setoran tunai. Uang setoran yang diterima sekaligus dari satu toko tetap dicatat pada tingkat toko; tidak dibagi secara arbitrer ke berbagai produk.
 
+**Alokasikan setoran** berarti menghubungkan uang yang sudah diterima dengan tagihan lapak, bukan memotong kas atau membayar tanggungan. Pada formulir setoran baru, akun **DANA SETORAN** terpilih secara bawaan jika tersedia; pengguna tetap dapat memeriksa/mengganti akun sebelum menyimpan. Uang otomatis dialokasikan ke tagihan lapak dari tanggal paling lama. Tagihan lapak lain tidak ikut terbayar dan kas tidak berkurang untuk alokasi. Kelebihan uang tetap tersedia untuk tagihan berikutnya. Tombol alokasi manual tetap tersedia untuk catatan lama yang belum terhubung.
+
+Khusus Mama Titik, formulir setoran baru memakai **Setoran sebelum potongan**. Potongan harian Rp50.000 otomatis terisi sesuai jadwal yang aktif dan sisa tanggungan tanggal uang diterima. Contoh Rp223.500 sebelum potongan menghasilkan kas Rp173.500; buku toko mencatat kas neto dan potongan nonkas secara terpisah. Jangan memasukkan Rp173.500 lagi ke kolom sebelum potongan. Potongan yang sudah dibayar hari itu tidak diulang. Draf lama tetap memakai nominal neto dengan penjelasan pada formulir. Untuk kesalahan setoran lama, lihat alur **Terapkan potongan** di [panduan tanggungan](TANGGUNGAN_RUTIN.md#kas-harian-dan-potongan-mama-titik).
+
 ## Isian cepat retur
 
 Pada dialog retur/setoran, setelah mengisi retur dan rusak, pengguna dapat mengonfirmasi **Laporan barang lengkap, tidak ada sisa di toko**. Hanya setelah konfirmasi tersebut:

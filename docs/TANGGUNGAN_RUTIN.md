@@ -77,7 +77,11 @@ Contoh dengan tagihan Mama Titik Rp220.000: setoran neto yang diterima Rp170.000
 - Tidak ada kas masuk Rp220.000 fiktif dan tidak ada kas keluar kedua Rp50.000.
 - Jika tidak ada tagihan/alokasi lain, piutang tersisa Rp0.
 
-Saat rekonsiliasi atau pencatatan setoran Mama Titik, aktifkan **Catat potongan tanggungan langsung dari setoran toko**. Isi nominal kas dengan uang neto yang benar-benar diterima. Potongan belum otomatis terjadi hanya karena ketetapan tersimpan. Pembayaran/potongan sebagian didukung dan total per tanggal tidak boleh melebihi ketetapan. Setoran/potongan sebelum tagihan dapat dialokasikan setelah penjualan dikonfirmasi, tanpa kas tambahan.
+Saat rekonsiliasi atau pencatatan setoran baru Mama Titik, isi **Setoran sebelum potongan (Rp)**. Potongan tanggungan aktif pada tanggal uang diterima otomatis terisi selama belum dibayar: Rp223.500 sebelum potongan − Rp50.000 = **kas diterima Rp173.500**. Periksa ringkasan **Cek ulang**, lalu simpan. Ketetapan saja tidak membuat transaksi kas; potongan dibukukan bersama setoran. Jika hari itu sudah dipotong penuh, potongan berikutnya tidak otomatis diulang. Potongan sebagian dan cicilan terakhir yang lebih kecil didukung; total per tanggal tidak boleh melebihi ketetapan maupun saldo utang yang sudah diketahui. Draf lama tetap memakai nominal kas neto dan diberi keterangan agar tidak dikurangi dua kali.
+
+Untuk setoran lama yang keliru dicatat Rp223.500 sebelum potongan, pemilik dapat memilih **Terapkan potongan** pada baris setoran di menu Retur & setoran. Periksa potongan Rp50.000 dan hasil kas Rp173.500, lalu **Cek ulang → Simpan → Selesai**. Koreksi memakai tanggal serta akun setoran asal, menyimpan jurnal penyesuaian dan jejak audit tanpa menghapus catatan awal. Jika tanggungan hari itu sudah dibayar lewat potongan, pembayaran tersebut dihubungkan ke koreksi, sehingga utang tidak berkurang dua kali. Jika belum, pembayaran tanggungan dibuat bersama koreksi kas. Tombol hanya ditawarkan bila sisa setoran cukup dan tanggalnya belum dikunci; bila kas sudah dialokasikan melebihi jumlah neto, alokasinya perlu diperiksa dahulu. Koreksi bukan pengeluaran kas tambahan.
+
+Kolom **Belum dialokasikan** menunjukkan kas yang belum dikaitkan ke tagihan penjualan, bukan jumlah potongan tanggungan. Setoran/potongan sebelum tagihan dapat dialokasikan setelah penjualan dikonfirmasi, tanpa kas tambahan.
 
 ## Pencatatan dan anggaran
 

@@ -9,6 +9,7 @@ import {
   sum,
   saleDue,
   receiptFree,
+  receiptNet,
   remainingQty,
   priority,
 } from "./finance";
@@ -38,6 +39,10 @@ import { countMaterialUse } from "@/features/materials/replenishment";
 import { canCorrectProductUnit } from "./product-units";
 import { readyStockIssues } from "./ready-stock";
 import { productionStockCorrection } from "@/features/production/stock-correction";
+import {
+  settlementCash,
+  reusableReceiptOffsets,
+} from "@/features/settlements/outlet-deduction";
 
 export { assert, DomainError } from "./errors";
 function find<T extends { id: string }>(items: T[], id: string) {
@@ -129,6 +134,7 @@ function receive(
   accountId: string,
   amount: number,
   note: string,
+  grossAmount?: number,
 ) {
   find(s.outlets, outletId);
   ledger(
@@ -140,7 +146,7 @@ function receive(
     "receipt",
     `Setoran · ${find(s.outlets, outletId).name}`,
   );
-  const receipt = {
+  const receipt: State["receipts"][number] = {
     id: uid(),
     source,
     date,
@@ -148,6 +154,7 @@ function receive(
     accountId,
     amount,
     note,
+    ...(grossAmount !== undefined ? { grossAmount } : {}),
   };
   s.receipts.push(receipt);
   return receipt;
@@ -167,8 +174,12 @@ function allocate(s: State, receiptId: string, saleId: string, amount: number) {
 }
 function allocateOutlet(s: State, outletId: string) {
   allocateOffsets(s, outletId);
-  for (const r of s.receipts.filter((r) => r.outletId === outletId))
-    for (const sale of s.sales.filter((x) => x.outletId === outletId)) {
+  for (const r of s.receipts
+    .filter((r) => r.outletId === outletId)
+    .toSorted((a, b) => a.date.localeCompare(b.date)))
+    for (const sale of s.sales
+      .filter((x) => x.outletId === outletId)
+      .toSorted((a, b) => a.date.localeCompare(b.date))) {
       const amount = Math.min(receiptFree(s, r.id), saleDue(s, sale.id));
       if (amount > 0) allocate(s, r.id, sale.id, amount);
     }
@@ -485,6 +496,90 @@ export function execute(
       break;
     }
     case "recurringPay": {
+      if (c.fromReceiptId) {
+        const receipt = find(s.receipts, c.fromReceiptId),
+          rule = find(s.recurringRules, c.ruleId);
+        checkDate(s, receipt.date);
+        assert(
+          c.date >= receipt.date,
+          "Tanggal pencatatan koreksi tidak boleh sebelum setoran asal.",
+        );
+        assert(
+          rule.method === "outlet_offset" &&
+            rule.outletId === receipt.outletId &&
+            c.chargeDate === receipt.date &&
+            !c.accountId,
+          "Potongan harus sesuai toko dan tanggal setoran asal.",
+        );
+        assert(
+          receipt.grossAmount === undefined &&
+            !s.ledger.some((entry) => entry.receiptId === receipt.id),
+          "Potongan untuk setoran ini sudah dicatat.",
+        );
+        assert(
+          receiptNet(s, receipt.id) === c.expectedReceiptAmount &&
+            receiptFree(s, receipt.id) === c.expectedReceiptFree,
+          "Setoran atau alokasi berubah. Muat ulang sebelum mengoreksi potongan.",
+        );
+        assert(
+          receiptFree(s, receipt.id) >= c.amount,
+          "Bagian setoran sudah dialokasikan. Koreksi alokasi diperlukan sebelum potongan ini dapat diterapkan.",
+        );
+        const original = s.ledger.filter(
+          (entry) =>
+            entry.source === receipt.source &&
+            entry.category === "receipt" &&
+            entry.accountId === receipt.accountId,
+        );
+        assert(
+          sum(original.map((entry) => entry.amount)) === receipt.amount,
+          "Setoran tidak cocok dengan ledger asal. Periksa riwayat terlebih dahulu.",
+        );
+        const reusable = reusableReceiptOffsets(s, receipt.id, rule.id),
+          reuseIds = c.existingOffsetIds ?? [];
+        assert(
+          new Set(reuseIds).size === reuseIds.length &&
+            reuseIds.every((id) => reusable.some((offset) => offset.id === id)),
+          "Potongan sebelumnya sudah terhubung ke setoran lain atau tidak sesuai sumbernya.",
+        );
+        const reused = sum(
+          reusable
+            .filter((offset) => reuseIds.includes(offset.id))
+            .map((offset) => offset.amount),
+        );
+        assert(
+          reused <= c.amount,
+          "Potongan sebelumnya melebihi jumlah koreksi kas.",
+        );
+        if (c.amount > reused)
+          postRecurringPayment(
+            s,
+            source,
+            receipt.date,
+            {
+              ...c,
+              amount: c.amount - reused,
+              classification: "unclassified",
+              confirmDate: false,
+            },
+            actor,
+            ledger,
+            receipt.outletId,
+          );
+        ledger(
+          s,
+          source,
+          receipt.date,
+          receipt.accountId,
+          -c.amount,
+          "receipt_adjustment",
+          `Koreksi setoran sebelum potongan · ${rule.name}`,
+        );
+        s.ledger.at(-1)!.receiptId = receipt.id;
+        if (reuseIds.length) s.ledger.at(-1)!.offsetIds = reuseIds;
+        allocateOutlet(s, receipt.outletId);
+        break;
+      }
       const payment = postRecurringPayment(s, source, c.date, c, actor, ledger);
       if (payment.method === "outlet_offset")
         allocateOutlet(s, payment.outletId);
@@ -1105,7 +1200,12 @@ export function execute(
           ledger,
           d.outletId,
         );
-      if (c.receipt) {
+      const netReceipt = settlementCash(
+        c.receipt,
+        c.deduction?.amount ?? 0,
+        c.receiptBasis,
+      );
+      if (netReceipt) {
         assert(c.accountId, "Pilih akun penerima setoran.");
         receive(
           s,
@@ -1113,14 +1213,15 @@ export function execute(
           c.receiptDate,
           d.outletId,
           c.accountId,
-          c.receipt,
+          netReceipt,
           c.note,
+          c.receiptBasis === "gross" ? c.receipt : undefined,
         );
       }
       allocateOutlet(s, d.outletId);
       break;
     }
-    case "receipt":
+    case "receipt": {
       if (c.deduction)
         postRecurringPayment(
           s,
@@ -1136,9 +1237,25 @@ export function execute(
           ledger,
           c.outletId,
         );
-      receive(s, source, c.date, c.outletId, c.accountId, c.amount, c.note);
-      if (c.deduction) allocateOutlet(s, c.outletId);
+      const netAmount = settlementCash(
+        c.amount,
+        c.deduction?.amount ?? 0,
+        c.receiptBasis,
+      );
+      if (netAmount)
+        receive(
+          s,
+          source,
+          c.date,
+          c.outletId,
+          c.accountId,
+          netAmount,
+          c.note,
+          c.receiptBasis === "gross" ? c.amount : undefined,
+        );
+      if (c.deduction || c.autoAllocate) allocateOutlet(s, c.outletId);
       break;
+    }
     case "allocate":
       allocate(s, c.receiptId, c.saleId, c.amount);
       break;
@@ -1548,6 +1665,16 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...(c.type === "recurringPay" && c.fromReceiptId
+      ? {
+          receiptDeductionCorrection: {
+            receiptId: c.fromReceiptId,
+            amount: c.amount,
+            previousAmount: receiptNet(previous, c.fromReceiptId),
+            netAmount: receiptNet(s, c.fromReceiptId),
+          },
+        }
+      : {}),
     ...(c.type === "openingStock" && c.correctLotId
       ? {
           productionStockCorrection: {

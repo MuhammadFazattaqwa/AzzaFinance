@@ -6,6 +6,7 @@ import {
   sum,
   saleDue,
   receiptFree,
+  receiptNet,
   remainingQty,
 } from "@/lib/domain/finance";
 
@@ -79,7 +80,7 @@ export function dailyBook(s: State, input: BookFilter) {
         receipts: rs,
         items,
         revenue: sum(sales.map((x) => x.amount)),
-        received: sum(rs.map((x) => x.amount)),
+        received: sum(rs.map((x) => receiptNet(s, x.id))),
         deducted: sum(
           offsets.filter((o) => o.outletId === outlet.id).map((o) => o.amount),
         ),

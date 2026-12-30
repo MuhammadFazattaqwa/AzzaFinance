@@ -30,6 +30,8 @@ export type Account = Entity & {
   protected: boolean;
 };
 export type CashEntry = Entity & {
+  receiptId?: string;
+  offsetIds?: string[];
   source: string;
   date: string;
   accountId: string;
@@ -117,6 +119,7 @@ export type Loss = Entity & {
   cost: number;
 };
 export type Receipt = Entity & {
+  grossAmount?: number;
   source: string;
   date: string;
   outletId: string;
@@ -188,6 +191,12 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  receiptDeductionCorrection?: {
+    receiptId: string;
+    amount: number;
+    previousAmount: number;
+    netAmount: number;
+  };
   productionStockCorrection?: {
     lotId: string;
     originSourceId: string;
