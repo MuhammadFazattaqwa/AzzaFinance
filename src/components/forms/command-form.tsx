@@ -13,6 +13,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useActionMenuFocus } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
 import { remainingQty, sum } from "@/lib/domain/finance";
@@ -23,10 +24,10 @@ import { openingMaterialCorrection } from "@/features/materials/opening-correcti
 import { readyStockIssues } from "@/lib/domain/ready-stock";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
-  buildCountedPurchase,
-  preparePurchasePlan,
-  updatePurchasePlan,
-} from "@/features/materials/replenishment";
+  buildDailyPurchase,
+  prepareDailyPurchaseLines,
+  updateDailyPurchaseLine,
+} from "@/features/materials/daily-purchases";
 type Option = { value: string; label: string };
 type Field = {
   key: string;
@@ -215,10 +216,10 @@ export function formConfig(
     },
     material: {
       title: initial.id ? "Ubah bahan baku" : "Tambah bahan baku",
-      hint: "Tentukan satuan baku. Konversi satuan tidak dilakukan otomatis.",
+      hint: "Tentukan satuan pembelian. Jumlah dibeli dicatat per tanggal, tanpa menghitung persediaan.",
       fields: [
         t("name", "Nama bahan"),
-        t("unit", "Satuan stok (gram, ml, pcs, dll.)"),
+        t("unit", "Satuan pembelian (gram, ml, pcs, dll.)"),
         {
           key: "referencePrice",
           label: "Harga acuan per unit (Rp)",
@@ -229,7 +230,7 @@ export function formConfig(
     },
     templateMaterials: {
       title: "Daftarkan bahan dari template",
-      hint: "Menyimpan nama, satuan dan harga acuan. Stok tetap nol; pembelian dan pembayaran dicatat setelah bahan terdaftar.",
+      hint: "Menyimpan daftar bahan, satuan pembelian dan harga acuan. Belanja serta pembayaran dicatat setelah bahan terdaftar.",
       fields: [date],
     },
     outlet: {
@@ -347,9 +348,9 @@ export function formConfig(
     },
     purchase: {
       title: "Catat pembelian bahan",
-      hint: "Isi sisa fisik sebelum belanja dan jumlah beli hari ini. Jika tidak membeli, isi jumlah beli 0. Nominal per baris hanya untuk pembelian baru; pembelian kredit tidak mengurangi kas.",
+      hint: "Catat jumlah dan biaya pembelian pada tanggal belanja. Jumlah hari sebelumnya tidak dibawa ke hari berikutnya. Pembelian tunai mengurangi akun yang dipilih; pembelian kredit mencatat utang.",
       fields: [
-        date,
+        { ...date, label: "Tanggal belanja" },
         check("credit", "Pembelian kredit / belum dibayar"),
         sel("accountId", "Akun pembayaran (untuk tunai)", accounts, true),
         {
@@ -624,6 +625,7 @@ export function CommandButton({
   small?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const restoreMenuFocus = useActionMenuFocus();
   const router = useRouter();
   function changeOpen(value: boolean) {
     setOpen(value);
@@ -662,6 +664,7 @@ export function CommandButton({
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content
+          onCloseAutoFocus={restoreMenuFocus}
           className="dialog-content"
           aria-describedby="command-description"
         >
@@ -690,10 +693,6 @@ export function CommandEditor({
 }) {
   const config = formConfig(kind, s, initial),
     key = useRef(crypto.randomUUID());
-  const checkRemainders =
-    kind === "purchase" && initial.checkRemainders !== false;
-  const hasTemplateTarget =
-    kind === "purchase" && typeof initial.templateTitle === "string";
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     Object.fromEntries(
       config.fields.map((f) => [
@@ -712,8 +711,8 @@ export function CommandEditor({
       const prepared = (initial.purchasePlan ??
         initial.inputs ??
         initial.lines ?? [{}]) as Line[];
-      return checkRemainders
-        ? preparePurchasePlan(s, prepared, hasTemplateTarget)
+      return kind === "purchase"
+        ? prepareDailyPurchaseLines(s, prepared)
         : prepared;
     }),
     [outputs, setOutputs] = useState<Line[]>(
@@ -1000,8 +999,8 @@ export function CommandEditor({
                     setItems(
                       items.map((l, j) =>
                         i === j
-                          ? checkRemainders
-                            ? updatePurchasePlan(
+                          ? kind === "purchase"
+                            ? updateDailyPurchaseLine(
                                 s,
                                 l,
                                 f.key,
@@ -1060,20 +1059,20 @@ export function CommandEditor({
       type: "select",
       options: s.materials.map((m) => ({
         value: m.id,
-        label: `${m.name} (${m.unit}) · tercatat ${number(m.qty)}`,
+        label: `${m.name} (${m.unit})`,
       })),
     },
-    ...(hasTemplateTarget
-      ? [{ key: "targetQty", label: "Kebutuhan sesuai template" }]
-      : []),
-    ...(checkRemainders
-      ? [{ key: "remainingQty", label: "Sisa sebelum belanja" }]
-      : []),
     {
       key: "qty",
-      label: checkRemainders ? "Beli hari ini" : "Jumlah dalam satuan bahan",
+      label: "Jumlah dibeli",
+      default: "0",
     },
-    { key: "amount", label: "Total biaya baris (Rp)", type: "number" },
+    {
+      key: "amount",
+      label: "Total biaya baris (Rp)",
+      type: "number",
+      default: 0,
+    },
   ];
   const templateMaterialFields: Field[] = [
     { key: "name", label: "Nama bahan" },
@@ -1153,12 +1152,13 @@ export function CommandEditor({
         };
       else delete c.deduction;
     }
-    if (kind === "purchase") c.lines = asLines(lines, purchaseFields);
-    if (checkRemainders)
-      Object.assign(c, buildCountedPurchase(s, lines), {
+    if (kind === "purchase") {
+      Object.assign(c, buildDailyPurchase(s, lines), {
         purchasePlan: lines,
-        checkRemainders: true,
       });
+      delete c.materialCounts;
+      delete c.checkRemainders;
+    }
     if (kind === "purchase") delete c.supplier;
     if (kind === "templateMaterials")
       c.items = asLines(lines, templateMaterialFields);
@@ -1230,12 +1230,12 @@ export function CommandEditor({
       setReview(false);
       return;
     }
-    if (checkRemainders) {
+    if (kind === "purchase") {
       try {
-        buildCountedPurchase(s, lines);
+        buildDailyPurchase(s, lines);
       } catch (error) {
         setError(
-          error instanceof Error ? error.message : "Periksa isian sisa bahan.",
+          error instanceof Error ? error.message : "Periksa isian pembelian.",
         );
         return;
       }
@@ -1414,10 +1414,10 @@ export function CommandEditor({
                   <div>
                     <strong>Dari template: {initial.templateTitle}</strong>
                     <p>
-                      Isi sisa sebelum belanja. Beli hari ini dihitung dari
-                      kebutuhan dikurangi sisa, dan tetap bisa diubah. Jika
-                      tidak belanja, isi Beli hari ini 0; sisa tetap disimpan.
-                      Periksa satuan, tanggal dan sumber dana.
+                      Template mengisi daftar bahan, jumlah dan biaya rencana
+                      untuk tanggal belanja ini. Sesuaikan dengan pembelian
+                      aktual. Jika tidak membeli suatu bahan, isi jumlah dan
+                      biaya 0 atau hapus barisnya.
                     </p>
                     {Array.isArray(initial.templateWarnings) &&
                       initial.templateWarnings.length > 0 && (
@@ -1821,10 +1821,9 @@ export function CommandEditor({
                       <dd>
                         {rupiah(
                           sum(
-                            (checkRemainders
-                              ? buildCountedPurchase(s, lines).lines
-                              : lines
-                            ).map((line) => Number(line.amount) || 0),
+                            buildDailyPurchase(s, lines).lines.map(
+                              (line) => Number(line.amount) || 0,
+                            ),
                           ),
                         )}
                       </dd>

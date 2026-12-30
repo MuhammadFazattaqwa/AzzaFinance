@@ -47,12 +47,13 @@ import {
   productionStockCorrection,
   productionStockCorrectionInput,
 } from "./production/stock-correction";
-import { MaterialInventory } from "./materials/material-inventory";
+import { MaterialPurchases } from "./materials/material-purchases";
+import { LegacyMaterialHistory } from "./materials/legacy-material-history";
+import { materialPurchaseDate } from "./materials/daily-purchases";
 import { SavedTemplatePurchase } from "./materials/template-purchase-button";
 import {
   openingMaterialCorrection,
   openingCorrectionInput,
-  openingRecoveryInput,
 } from "./materials/opening-correction";
 import { RecurringPage } from "./recurring/recurring-page";
 import { recurringBudget } from "./recurring/schedule";
@@ -65,8 +66,8 @@ const titles: Record<string, [string, string, string, string]> = {
     "Tambah produk",
   ],
   materials: [
-    "Bahan baku & stok",
-    "Periksa sisa bahan, lalu catat belanja yang diperlukan.",
+    "Belanja bahan baku",
+    "Catat pembelian per tanggal tanpa menghitung sisa persediaan.",
     "purchase",
     "Catat pembelian",
   ],
@@ -327,26 +328,14 @@ export function Workspace({
         <>
           <div className="section-actions">
             {btn("material", "Tambah bahan")}
-            <SavedTemplatePurchase state={s} />
-            {role === "owner" && btn("openingMaterial", "Stok awal bahan")}
+            <SavedTemplatePurchase
+              state={s}
+              date={materialPurchaseDate(query.date)}
+            />
           </div>
-          <MaterialInventory state={s} query={query} />
-          {role === "owner" &&
-            s.materials.map((material) => {
-              const recovery = openingRecoveryInput(s, material.id);
-              return recovery ? (
-                <div className="alert alert-info" key={material.id}>
-                  <span>
-                    Riwayat stok awal <strong>{material.name}</strong> hilang,
-                    sementara saldo masih {number(material.qty)} {material.unit}{" "}
-                    · {rupiah(material.value)}.
-                  </span>
-                  {btn("recoverOpeningMaterial", "Pulihkan riwayat", recovery)}
-                </div>
-              ) : null;
-            })}
+          <MaterialPurchases state={s} query={query} />
           {table(
-            "Riwayat pembelian",
+            `Riwayat pembelian · ${dateLabel(materialPurchaseDate(query.date))}`,
             [
               "Tanggal",
               "Bahan & jumlah",
@@ -354,33 +343,40 @@ export function Workspace({
               "Pembayaran",
               "Sumber",
             ],
-            [...s.purchases].reverse().map((p) =>
-              row(
-                p.id,
-                [
-                  <span key="date">
-                    {dateLabel(p.date)}
-                    <small className="cell-sub">#{p.id.slice(0, 8)}</small>
-                  </span>,
-                  <div className="item-lines" key="lines">
-                    {p.lines.map((l, i) => (
-                      <span key={i}>
-                        {s.materials.find((m) => m.id === l.materialId)?.name}:{" "}
-                        {number(l.qty)}{" "}
-                        {s.materials.find((m) => m.id === l.materialId)?.unit}
-                      </span>
-                    ))}
-                  </div>,
-                  money(p.total),
-                  <StatusBadge key="s" tone={p.credit ? "warning" : "success"}>
-                    {p.credit ? "Kredit" : "Tunai"}
-                  </StatusBadge>,
-                  source(p.id),
-                ],
-                `${p.id} ${p.date} ${p.lines.map((line) => s.materials.find((material) => material.id === line.materialId)?.name ?? "").join(" ")}`,
+            [...s.purchases]
+              .filter((p) => p.date === materialPurchaseDate(query.date))
+              .reverse()
+              .map((p) =>
+                row(
+                  p.id,
+                  [
+                    <span key="date">
+                      {dateLabel(p.date)}
+                      <small className="cell-sub">#{p.id.slice(0, 8)}</small>
+                    </span>,
+                    <div className="item-lines" key="lines">
+                      {p.lines.map((l, i) => (
+                        <span key={i}>
+                          {s.materials.find((m) => m.id === l.materialId)?.name}
+                          : {number(l.qty)}{" "}
+                          {s.materials.find((m) => m.id === l.materialId)?.unit}
+                        </span>
+                      ))}
+                    </div>,
+                    money(p.total),
+                    <StatusBadge
+                      key="s"
+                      tone={p.credit ? "warning" : "success"}
+                    >
+                      {p.credit ? "Kredit" : "Tunai"}
+                    </StatusBadge>,
+                    source(p.id),
+                  ],
+                  `${p.id} ${p.date} ${p.lines.map((line) => s.materials.find((material) => material.id === line.materialId)?.name ?? "").join(" ")}`,
+                ),
               ),
-            ),
           )}
+          <LegacyMaterialHistory state={s} />
         </>
       );
       break;
@@ -1138,7 +1134,18 @@ export function Workspace({
   return (
     <>
       <PageHeader title={title} description={description}>
-        {kind && <CommandButton kind={kind} state={s} label={label} />}
+        {kind && (
+          <CommandButton
+            kind={kind}
+            state={s}
+            label={label}
+            initial={
+              path === "materials"
+                ? { date: materialPurchaseDate(query.date) }
+                : undefined
+            }
+          />
+        )}
       </PageHeader>
       <div className="module-content">
         {s.drafts.some(
@@ -1177,7 +1184,7 @@ export function Workspace({
         )}
         {content}
         {path === "settings" && btn("accountPolicy", "Ubah perlindungan akun")}
-        {["materials", "production"].includes(path) &&
+        {path === "production" &&
           table(
             "Riwayat pergerakan stok",
             [
@@ -1189,65 +1196,22 @@ export function Workspace({
               "Sumber",
             ],
             [...s.movements]
-              .filter(
-                (m) =>
-                  m.itemType ===
-                  (path === "materials" ? "material" : "product"),
-              )
+              .filter((m) => m.itemType === "product")
               .reverse()
               .map((m) =>
                 row(
                   m.id,
                   [
                     dateLabel(m.date),
-                    m.itemType === "material" ? (
-                      <span>
-                        {s.materials.find((i) => i.id === m.itemId)?.name}
-                        {m.from === "opening" &&
-                          s.operations.some(
-                            (operation) =>
-                              operation.openingCorrection?.sourceId ===
-                              m.source,
-                          ) && (
-                            <small className="cell-sub">
-                              Catatan awal · sudah dikoreksi
-                            </small>
-                          )}
-                      </span>
-                    ) : (
-                      `${ref(s, m.itemId)} · ${m.lotId.slice(0, 8)}`
-                    ),
+                    `${ref(s, m.itemId)} · ${m.lotId.slice(0, 8)}`,
                     `${locationLabel(s, m.from)} → ${locationLabel(s, m.to)}`,
-                    `${number(m.qty)} ${m.itemType === "material" ? s.materials.find((i) => i.id === m.itemId)?.unit : s.products.find((i) => i.id === m.itemId)?.unit}`,
+                    `${number(m.qty)} ${s.products.find((i) => i.id === m.itemId)?.unit}`,
                     m.uncosted ? "—" : money(m.cost),
                     <div className="row-actions" key="actions">
                       {source(m.source, "Rincian")}
-                      {role === "owner" &&
-                        m.itemType === "material" &&
-                        m.from === "opening" &&
-                        (() => {
-                          const initial = openingCorrectionInput(s, m.source);
-                          return initial ? (
-                            btn(
-                              "correctOpeningMaterial",
-                              "Koreksi",
-                              initial,
-                              "ghost",
-                            )
-                          ) : (
-                            <span
-                              className="subtle"
-                              title={
-                                openingMaterialCorrection(s, m.source).reason
-                              }
-                            >
-                              Terkunci
-                            </span>
-                          );
-                        })()}
                     </div>,
                   ],
-                  `${m.itemId} ${m.itemType === "material" ? s.materials.find((item) => item.id === m.itemId)?.name : ref(s, m.itemId)} ${locationLabel(s, m.from)} ${locationLabel(s, m.to)} ${m.date}`,
+                  `${m.itemId} ${ref(s, m.itemId)} ${locationLabel(s, m.from)} ${locationLabel(s, m.to)} ${m.date}`,
                 ),
               ),
           )}
@@ -1734,12 +1698,22 @@ function Reports({
           <div className="summary-grid">
             <Summary label="Omzet terverifikasi" value={rupiah(r.revenue)} />
             <Summary
-              label={r.hasUncosted ? "Pemakaian bahan" : "HPP terjual"}
+              label={
+                r.hasDailyPurchases
+                  ? "Belanja bahan"
+                  : r.hasUncosted
+                    ? "Pemakaian bahan"
+                    : "HPP terjual"
+              }
               value={
                 r.hasUncosted
                   ? r.scoped
                     ? "Tidak dibagi per produk"
-                    : rupiah(r.materialUseCost)
+                    : rupiah(
+                        r.hasDailyPurchases
+                          ? r.dailyPurchaseCost
+                          : r.materialUseCost,
+                      )
                   : rupiah(r.cost)
               }
             />
@@ -1810,6 +1784,7 @@ function RecordDetail({
   role: Role;
 }) {
   const outlet = s.outlets.find((o) => o.id === id),
+    purchase = s.purchases.find((item) => item.id === id),
     receipt = s.receipts.find((r) => r.id === id),
     delivery = s.deliveries.find((d) => d.id === id),
     batch = s.batches.find((b) => b.id === id),
@@ -1826,13 +1801,15 @@ function RecordDetail({
   const title =
     outlet?.name ??
     debt?.creditor ??
-    (delivery
-      ? "Rincian pengiriman"
-      : batch
-        ? "Rincian produksi"
-        : run
-          ? "Hasil prioritas tersimpan"
-          : `Rincian ${op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+    (purchase
+      ? "Rincian belanja bahan"
+      : delivery
+        ? "Rincian pengiriman"
+        : batch
+          ? "Rincian produksi"
+          : run
+            ? "Hasil prioritas tersimpan"
+            : `Rincian ${op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
   const openingCorrection =
     role === "owner" && op?.type === "openingMaterial" && !op.openingCorrection
       ? openingMaterialCorrection(s, id)
@@ -1875,11 +1852,14 @@ function RecordDetail({
                 ? "/distribution"
                 : batch
                   ? "/production"
-                  : op?.productionStockCorrection || op?.type === "openingStock"
-                    ? "/production"
-                    : op?.type === "openingMaterial"
-                      ? "/materials"
-                      : "/finance/transactions"
+                  : purchase
+                    ? "/materials"
+                    : op?.productionStockCorrection ||
+                        op?.type === "openingStock"
+                      ? "/production"
+                      : op?.type === "openingMaterial"
+                        ? "/materials"
+                        : "/finance/transactions"
         }
         className="back-link"
       >
@@ -1915,6 +1895,33 @@ function RecordDetail({
                   )
                 : null}
       </PageHeader>
+      {purchase && (
+        <section className="panel detail-panel">
+          <h2>Belanja {dateLabel(purchase.date)}</h2>
+          <p>
+            {purchase.dailyOnly
+              ? "Catatan belanja per tanggal; tidak menghitung persediaan bahan."
+              : "Catatan pembelian sebelumnya."}{" "}
+            Total {rupiah(purchase.total)} ·{" "}
+            {purchase.credit ? "Pembelian kredit" : "Pembayaran tunai"}.
+          </p>
+          <DataTable
+            title="Bahan dibeli"
+            path={`/records/${id}`}
+            searchable={false}
+            columns={["Bahan", "Jumlah", "Total biaya"]}
+            rows={purchase.lines.map((line, index) => ({
+              id: String(index),
+              cells: [
+                s.materials.find((material) => material.id === line.materialId)
+                  ?.name,
+                `${number(line.qty)} ${s.materials.find((material) => material.id === line.materialId)?.unit ?? ""}`,
+                rupiah(line.amount),
+              ],
+            }))}
+          />
+        </section>
+      )}
       {op?.type === "openingMaterial" && (
         <section className="panel detail-panel">
           <h2>

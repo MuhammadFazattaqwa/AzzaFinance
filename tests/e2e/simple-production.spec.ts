@@ -5,11 +5,12 @@ import { randomUUID } from "node:crypto";
 import { execute } from "../../src/lib/domain/engine";
 import { emptyState, type Actor } from "../../src/lib/domain/types";
 import { today } from "../../src/lib/formatting";
-import { replenishmentFromTemplate } from "../../src/features/materials/template-purchase";
+import { dailyPurchaseFromTemplate } from "../../src/features/materials/template-purchase";
+import { dailyMaterialPurchases } from "../../src/features/materials/daily-purchases";
 import { productionStockCorrectionInput } from "../../src/features/production/stock-correction";
 
 test.use({ screenshot: "off" });
-test("production only records products; remaining materials reduce the next purchase", async ({
+test("quantity-only production and daily purchases preserve independent stock and histories", async ({
   page,
 }) => {
   const actor: Actor = {
@@ -192,42 +193,35 @@ test("production only records products; remaining materials reduce the next purc
     cycles: 30,
     assumeAllSold: true,
   };
-  await show(3, "purchase", replenishmentFromTemplate(state, template));
-  await page.getByLabel("Sisa sebelum belanja", { exact: true }).fill("20");
-  await expect(page.getByLabel("Beli hari ini", { exact: true })).toHaveValue(
-    "120",
+  await show(3, "purchase", dailyPurchaseFromTemplate(state, template));
+  await expect(
+    page.getByLabel("Sisa sebelum belanja", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Jumlah dibeli", { exact: true })).toHaveValue(
+    "140",
   );
   await expect(
     page.getByLabel("Total biaya baris (Rp)", { exact: true }),
-  ).toHaveValue("150000");
+  ).toHaveValue("175000");
   await page
     .getByLabel("Akun pembayaran (untuk tunai)", { exact: true })
     .selectOption(account);
   await save();
   expect(state.materials[0]).toMatchObject({ qty: "140", value: 175000 });
   expect(state.purchases).toHaveLength(1);
-  expect(state.purchases[0].total).toBe(150000);
+  expect(state.purchases[0].total).toBe(175000);
   expect(
     state.ledger.filter((entry) => entry.category === "purchase"),
-  ).toMatchObject([{ amount: -150000 }]);
-  await show(4, "purchase", replenishmentFromTemplate(state, template));
-  await page.getByLabel("Sisa sebelum belanja", { exact: true }).fill("140");
-  await expect(page.getByLabel("Beli hari ini", { exact: true })).toHaveValue(
-    "0",
-  );
-  await save();
-  expect(state.purchases).toHaveLength(1);
-  expect(state.materials[0].qty).toBe("140");
-  expect(
-    state.ledger.filter((entry) => entry.category === "purchase"),
-  ).toHaveLength(1);
+  ).toMatchObject([{ amount: -175000 }]);
   await show(5, "purchase", {});
   await expect(
     page.getByLabel("Kebutuhan sesuai template", { exact: true }),
   ).toHaveCount(0);
   await page.getByLabel("Bahan", { exact: true }).selectOption(material);
-  await page.getByLabel("Sisa sebelum belanja", { exact: true }).fill("100");
-  await page.getByLabel("Beli hari ini", { exact: true }).fill("10");
+  await expect(
+    page.getByLabel("Sisa sebelum belanja", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel("Jumlah dibeli", { exact: true }).fill("10");
   await expect(
     page.getByLabel("Total biaya baris (Rp)", { exact: true }),
   ).toHaveValue("12500");
@@ -235,8 +229,9 @@ test("production only records products; remaining materials reduce the next purc
     .getByLabel("Akun pembayaran (untuk tunai)", { exact: true })
     .selectOption(account);
   await save();
-  expect(state.materials[0]).toMatchObject({ qty: "110", value: 137500 });
+  expect(state.materials[0]).toMatchObject({ qty: "140", value: 175000 });
   expect(state.purchases).toHaveLength(2);
+  expect(dailyMaterialPurchases(state, today()).materials[0].qty).toBe("150");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

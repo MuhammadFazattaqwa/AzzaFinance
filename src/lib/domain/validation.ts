@@ -224,6 +224,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("purchase"),
+    dailyOnly: z.boolean().optional(),
     planId: id.optional(),
     supplier: z.string().trim().max(120).optional(),
     accountId: id.optional(),

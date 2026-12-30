@@ -126,7 +126,7 @@ for (const calculator of [false, true])
       ).toBeVisible();
       await expect(rows).toHaveCount(9);
       await expect(
-        rows.nth(0).getByLabel("Beli hari ini", { exact: true }),
+        rows.nth(0).getByLabel("Jumlah dibeli", { exact: true }),
       ).toHaveValue(calculator ? "200" : "150");
       await expect(
         rows.nth(0).getByLabel("Total biaya baris (Rp)", { exact: true }),
@@ -136,7 +136,7 @@ for (const calculator of [false, true])
       if (calculator) return;
       await rows
         .nth(0)
-        .getByLabel("Beli hari ini", { exact: true })
+        .getByLabel("Jumlah dibeli", { exact: true })
         .fill("100");
       await rows
         .nth(0)
@@ -167,7 +167,9 @@ for (const calculator of [false, true])
       ).toBeVisible();
       expect(state.purchases).toHaveLength(1);
       expect(state.purchases[0].total).toBe(815000);
-      expect(state.materials[0]).toMatchObject({ qty: "100", value: 125000 });
+      expect(state.materials[0]).toMatchObject({ qty: "0", value: 0 });
+      expect(state.purchases[0].dailyOnly).toBe(true);
+      expect(state.movements).toEqual([]);
       expect(
         state.ledger.filter((entry) => entry.category === "purchase"),
       ).toMatchObject([{ amount: -815000 }]);

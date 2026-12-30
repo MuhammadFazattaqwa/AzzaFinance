@@ -151,8 +151,8 @@ test("an empty material master can be prepared from the template before purchase
   expect(state.purchases).toHaveLength(1);
   expect(state.materials[0]).toMatchObject({
     unit: "biji",
-    qty: "150",
-    value: 187500,
+    qty: "0",
+    value: 0,
   });
   expect(
     await page.evaluate(

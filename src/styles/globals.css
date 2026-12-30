@@ -1885,6 +1885,18 @@ th:has(.money) {
   min-width: 0;
   font-size: 12px;
 }
+.material-date-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.material-date-form p {
+  align-self: center;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
 .form-field > span {
   font-weight: 500;
   font-size: 12px;
@@ -3730,7 +3742,10 @@ input[readonly] {
 .action-menu {
   position: relative;
 }
-.action-menu > summary {
+.action-menu-trigger {
+  border: 0;
+  padding: 0;
+  background: transparent;
   list-style: none;
   width: 36px;
   height: 36px;
@@ -3741,18 +3756,15 @@ input[readonly] {
   cursor: pointer;
   color: var(--muted-foreground);
 }
-.action-menu > summary::-webkit-details-marker {
-  display: none;
-}
-.action-menu > summary:hover,
-.action-menu[open] > summary {
+.action-menu-trigger:hover,
+.action-menu[data-open="true"] > .action-menu-trigger {
   background: var(--surface-muted);
   color: var(--foreground);
 }
 .action-menu-content {
   position: absolute;
-  right: 0;
-  top: 40px;
+  right: calc(100% + 8px);
+  top: 0;
   min-width: 175px;
   z-index: 25;
   display: grid;
@@ -3765,6 +3777,9 @@ input[readonly] {
 .action-menu-content .button {
   justify-content: flex-start;
   font-size: 12px;
+}
+.action-menu-content[hidden] {
+  display: none;
 }
 .commitment-history {
   overflow: hidden;
@@ -3992,8 +4007,11 @@ input[readonly] {
     text-align: left;
   }
   .commitment-actions > .button,
-  .action-menu > summary {
+  .action-menu-trigger {
     min-height: 44px;
+  }
+  .action-menu-trigger {
+    min-width: 44px;
   }
   .settled-list > div {
     flex-wrap: wrap;

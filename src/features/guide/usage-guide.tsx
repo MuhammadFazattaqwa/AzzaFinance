@@ -71,8 +71,8 @@ export function UsageGuide({ role }: { role: Role }) {
           <h2 id="guide-preparation-title">Pertama kali memakai aplikasi</h2>
           <p>
             Produk, harga, bahan, nama lapak, dan template produksi sudah
-            disiapkan. Periksa satuannya sebelum mencatat stok. Template
-            perhitungan belum menambah persediaan atau uang kas.
+            disiapkan. Periksa satuan pembelian bahan dan satuan jual produk.
+            Template perhitungan belum mencatat belanja atau menggerakkan kas.
           </p>
           {owner ? (
             <ol>
@@ -82,10 +82,9 @@ export function UsageGuide({ role }: { role: Role }) {
                 yang benar-benar tersedia. Saldo awal dicatat sekali.
               </li>
               <li>
-                Jika bahan sudah tersedia, buka{" "}
-                <Link href="/materials">Bahan baku → Stok awal bahan</Link>. Isi
-                jumlah dan nilai biaya sebenarnya sebelum bahan pernah
-                dibeli/dipakai di aplikasi.
+                Buka <Link href="/materials">Belanja bahan baku</Link>. Periksa
+                daftar bahan, satuan pembelian dan harga acuan. Catat pembelian
+                per tanggal, tanpa stok awal atau sisa bahan.
               </li>
               <li>
                 Jika produk jadi sudah tersedia, buka{" "}
@@ -102,9 +101,10 @@ export function UsageGuide({ role }: { role: Role }) {
             </p>
           )}
           <p className="guide-note">
-            Stok awal untuk bahan yang sudah ada saat mulai mencatat. Pembelian
-            untuk bahan yang baru dibeli. Jangan mencatat bahan yang sama
-            melalui kedua formulir. Jika belum ada stok, mulai dari pembelian.
+            Bahan dicatat pada tanggal belanja. Tanggal berikutnya menampilkan
+            jumlah 0 sampai ada pembelian baru; riwayat sebelumnya tetap bisa
+            dibuka. Stok awal produk jadi tetap tersedia untuk barang yang sudah
+            siap dijual sebelum pencatatan dimulai.
           </p>
         </section>
         <section aria-labelledby="guide-daily-title">
@@ -116,7 +116,7 @@ export function UsageGuide({ role }: { role: Role }) {
               id="beli"
               number={1}
               title="Catat pembelian bahan baku"
-              summary="Pembelian menambah stok bahan; pembayaran tunai mengurangi kas."
+              summary="Catat jumlah dan biaya per tanggal; pembayaran tunai mengurangi kas."
               href="/materials"
               action="Buka Bahan baku"
               open
@@ -129,9 +129,8 @@ export function UsageGuide({ role }: { role: Role }) {
                   jika dibayar tunai.
                 </li>
                 <li>
-                  Pilih bahan lalu isi <strong>Sisa sebelum belanja</strong>
-                  sesuai hitungan fisik. Untuk bahan pertama kali, isikan 0. Isi
-                  jumlah yang dibeli dan <strong>total biaya baris</strong>
+                  Pilih bahan, isi <strong>Jumlah dibeli</strong> dan{" "}
+                  <strong>total biaya baris</strong>
                   sesuai pembelian aktual.
                 </li>
                 <li>
@@ -140,23 +139,23 @@ export function UsageGuide({ role }: { role: Role }) {
                   berkurang.
                 </li>
                 <li>
-                  Klik <strong>Cek ulang → Simpan</strong>, lalu periksa stok
-                  bahan bertambah.
+                  Klik <strong>Cek ulang → Simpan</strong>, lalu periksa
+                  pembelian pada tanggal yang dipilih.
                 </li>
               </ol>
               <p className="guide-note">
                 Dari kalkulator, tombol <strong>Gunakan untuk pembelian</strong>{" "}
                 memakai angka yang sedang Anda edit. Periksa jumlah yang
-                benar-benar dibeli hari ini dan sesuaikan biaya aktual.
-                Kebutuhan 140 dengan sisa 20 menyarankan beli 120. Jika sisa
-                masih cukup, isi Beli hari ini 0: sisa tetap dicatat tanpa
-                pembayaran. Jangan hapus baris jika sisanya ingin dicatat.
-                Jumlah siklus bulanan tidak menggandakan pembelian.
+                benar-benar dibeli hari ini dan sesuaikan biaya aktual. Template
+                tidak dikurangi sisa bahan. Jika tidak membeli suatu bahan, isi
+                jumlah dan biaya 0 atau hapus baris. Jumlah siklus bulanan tidak
+                menggandakan pembelian. Beberapa pembelian pada tanggal yang
+                sama dijumlahkan hanya pada tanggal tersebut.
               </p>
               <p className="guide-note">
-                Harga acuan adalah patokan. Nilai persediaan mengikuti biaya
-                pembelian aktual. Pembelian yang sudah tercatat di sini tidak
-                perlu dicatat ulang sebagai pengeluaran manual.
+                Harga acuan adalah patokan. Total belanja mengikuti biaya
+                aktual. Pembelian yang sudah tercatat di sini tidak perlu
+                dicatat ulang sebagai pengeluaran manual.
               </p>
             </GuideStep>
             <GuideStep
@@ -184,9 +183,8 @@ export function UsageGuide({ role }: { role: Role }) {
               <p className="guide-example">
                 Contoh: membuat 300 Tahu Bakso → catat jumlah 300. Stok siap
                 bertambah 300 dan dapat dipilih saat pengiriman. Ini belum
-                menjadi penjualan atau uang masuk. Pemakaian bahan diketahui
-                saat Anda mencatat sisa sebelum belanja berikutnya; biaya tidak
-                dibagi per produk.
+                menjadi penjualan atau uang masuk. Belanja bahan dicatat
+                terpisah per tanggal; biaya tidak dibagi per produk.
               </p>
               <p className="guide-note">
                 <Link href="/production/calculator">Kalkulator produksi</Link>{" "}
@@ -361,24 +359,22 @@ export function UsageGuide({ role }: { role: Role }) {
         >
           <h2 id="guide-questions-title">Yang sering membingungkan</h2>
           <details>
-            <summary>Bagaimana memperbaiki stok awal bahan yang salah?</summary>
+            <summary>
+              Mengapa jumlah bahan kembali 0 saat berganti tanggal?
+            </summary>
             <p>
-              Pemilik membuka Bahan baku → Riwayat pergerakan stok → Koreksi
-              pada catatan pembukaan. Isi jumlah stok yang benar, total nilai
-              stok yang benar, tanggal dan alasan, lalu Cek ulang → Simpan.
-              Catatan awal tetap tersimpan; saldo persediaan diperbarui dengan
-              koreksi terpisah. Jika bahan sudah dibeli lagi, dipakai produksi,
-              atau periode awal dikunci, koreksi ini tidak tersedia agar biaya
-              yang sudah tercatat tetap utuh.
+              Angka itu adalah jumlah dibeli pada tanggal yang dipilih. Contoh:
+              tanggal 31 beli 140, lalu tanggal 1 beli 10. Tanggal 1 menampilkan
+              10; catatan tanggal 31 tetap 140. Tidak ada data lama yang dihapus
+              saat berganti hari.
             </p>
           </details>
           <details>
-            <summary>Apa yang diisi pada Keterangan stok awal?</summary>
+            <summary>Bagaimana melihat belanja tanggal sebelumnya?</summary>
             <p>
-              Isi catatan asal stok dan dasar jumlah/nilainya. Contoh: “Sisa
-              Tahu Putih yang sudah tersedia sebelum mulai memakai aplikasi,
-              sesuai hitungan fisik dan nota pembelian.” Kolom ini menjadi
-              pengingat saat catatan diperiksa kembali.
+              Buka Belanja bahan baku, pilih Tanggal belanja, lalu Tampilkan.
+              Ringkasan dan riwayat pembelian mengikuti tanggal tersebut.
+              Catatan persediaan dari alur sebelumnya tersedia sebagai arsip.
             </p>
           </details>
           <details>

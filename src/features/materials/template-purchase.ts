@@ -40,7 +40,7 @@ export function purchaseFromTemplate(state: State, input: unknown) {
       );
     if (material.purchase === 0)
       warnings.push(
-        `${material.name}: isi total biaya pembelian aktual. Jika tidak membeli, isi Beli hari ini 0 dan tetap catat sisanya.`,
+        `${material.name}: isi biaya pembelian aktual. Jika tidak dibeli, isi jumlah dan biaya 0 atau hapus baris.`,
       );
     if (material.purchase > 1_000_000_000_000)
       warnings.push(
@@ -80,5 +80,18 @@ export function replenishmentFromTemplate(state: State, input: unknown) {
         unitPrice: estimate.materials[index].price,
       };
     }),
+  };
+}
+
+export function dailyPurchaseFromTemplate(state: State, input: unknown) {
+  const prepared = purchaseFromTemplate(state, input),
+    estimate = calculateEstimate(input);
+  return {
+    ...prepared,
+    dailyOnly: true,
+    lines: prepared.lines.map((line, index) => ({
+      ...line,
+      unitPrice: estimate.materials[index].price,
+    })),
   };
 }

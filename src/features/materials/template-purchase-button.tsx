@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { State } from "@/lib/domain/types";
 import { estimateSchema } from "@/features/production/estimate";
 import {
-  replenishmentFromTemplate,
+  dailyPurchaseFromTemplate,
   missingTemplateMaterials,
 } from "./template-purchase";
 
@@ -14,15 +14,17 @@ export function TemplatePurchaseButton({
   state,
   template,
   label = "Pembelian dari template",
+  date,
 }: {
   state: State;
   template: unknown;
   label?: string;
+  date?: string;
 }) {
-  let initial: ReturnType<typeof replenishmentFromTemplate>;
+  let initial: ReturnType<typeof dailyPurchaseFromTemplate>;
   let missing: ReturnType<typeof missingTemplateMaterials>;
   try {
-    initial = replenishmentFromTemplate(state, template);
+    initial = dailyPurchaseFromTemplate(state, template);
     missing = missingTemplateMaterials(state, template);
   } catch {
     return (
@@ -48,17 +50,23 @@ export function TemplatePurchaseButton({
     );
   return (
     <CommandButton
-      key={JSON.stringify(initial)}
+      key={JSON.stringify([initial, date])}
       state={state}
       kind="purchase"
-      initial={initial}
+      initial={date ? { ...initial, date } : initial}
       label={label}
       variant="secondary"
     />
   );
 }
 
-export function SavedTemplatePurchase({ state }: { state: State }) {
+export function SavedTemplatePurchase({
+  state,
+  date,
+}: {
+  state: State;
+  date?: string;
+}) {
   const templates = [...state.drafts]
     .reverse()
     .filter(
@@ -91,7 +99,11 @@ export function SavedTemplatePurchase({ state }: { state: State }) {
           ))}
         </select>
       )}
-      <TemplatePurchaseButton state={state} template={template.payload} />
+      <TemplatePurchaseButton
+        state={state}
+        template={template.payload}
+        date={date}
+      />
     </div>
   );
 }

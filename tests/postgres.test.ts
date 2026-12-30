@@ -15,6 +15,7 @@ import {
   openingRecoveryInput,
 } from "@/features/materials/opening-correction";
 import { productionStockCorrectionInput } from "@/features/production/stock-correction";
+import { dailyMaterialPurchases } from "@/features/materials/daily-purchases";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -561,6 +562,35 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       qty: 100,
       ready: 95,
     });
+    const beforeDaily = structuredClone(current);
+    await saveAndRead({
+      type: "purchase",
+      dailyOnly: true,
+      credit: true,
+      dueDate: "",
+      lines: [{ materialId: existing.id, qty: "140", amount: 140000 }],
+    });
+    await saveAndRead({
+      type: "purchase",
+      date: today(),
+      dailyOnly: true,
+      credit: true,
+      dueDate: "",
+      lines: [{ materialId: existing.id, qty: "10", amount: 10000 }],
+    });
+    expect(current.materials).toEqual(beforeDaily.materials);
+    expect(current.movements).toEqual(beforeDaily.movements);
+    expect(current.purchases.slice(0, beforeDaily.purchases.length)).toEqual(
+      beforeDaily.purchases,
+    );
+    expect(
+      current.purchases.slice(-2).every((purchase) => purchase.dailyOnly),
+    ).toBe(true);
+    expect(dailyMaterialPurchases(current, today()).materials[0]).toMatchObject(
+      { qty: "10", amount: 10000 },
+    );
+    expect(dailyMaterialPurchases(current, addDays(today(), 1)).total).toBe(0);
+    expect(current.ledger).toEqual([]);
   });
   it("rejects new fund plans at the database boundary", async () => {
     const result = execute(

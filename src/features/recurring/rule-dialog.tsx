@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useActionMenuFocus } from "@/components/ui/action-menu";
 import type { State, RecurringRule } from "@/lib/domain/types";
 import { RuleEditor } from "./rule-editor";
 
@@ -20,6 +21,7 @@ export function RuleButton({
 }) {
   const [open, setOpen] = useState(false),
     router = useRouter();
+  const restoreMenuFocus = useActionMenuFocus();
   const close = () => {
     setOpen(false);
     router.refresh();
@@ -37,6 +39,7 @@ export function RuleButton({
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content
+          onCloseAutoFocus={restoreMenuFocus}
           className="dialog-content rule-dialog"
           aria-describedby="rule-description"
         >

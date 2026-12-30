@@ -39,6 +39,7 @@ export type CashEntry = Entity & {
   reversalOf?: string;
 };
 export type Purchase = Entity & {
+  dailyOnly?: boolean;
   date: string;
   supplier?: string;
   lines: { materialId: string; qty: string; amount: number }[];

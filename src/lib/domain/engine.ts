@@ -817,6 +817,11 @@ export function execute(
       break;
     }
     case "purchase": {
+      if (c.dailyOnly)
+        assert(
+          c.lines.length > 0 && !c.materialCounts,
+          "Belanja harian hanya mencatat bahan dibeli, tanpa pemeriksaan sisa stok.",
+        );
       assert(
         c.lines.length > 0 || Boolean(c.materialCounts?.length),
         "Isi pembelian atau hasil pemeriksaan sisa bahan.",
@@ -862,8 +867,10 @@ export function execute(
         : `Pembelian bahan · #${source.slice(0, 8)}`;
       for (const line of c.lines) {
         const m = find(s.materials, line.materialId);
-        m.qty = exact(m.qty).plus(line.qty).toFixed();
-        m.value += line.amount;
+        if (!c.dailyOnly) {
+          m.qty = exact(m.qty).plus(line.qty).toFixed();
+          m.value += line.amount;
+        }
       }
       if (c.lines.length)
         s.purchases.push({
@@ -873,6 +880,7 @@ export function execute(
           lines: c.lines,
           total,
           credit: c.credit,
+          ...(c.dailyOnly ? { dailyOnly: true } : {}),
         });
       if (c.credit && total > 0)
         s.debts.push({
@@ -1723,7 +1731,7 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
         use.usedCost,
       );
     }
-  if (c.type === "purchase")
+  if (c.type === "purchase" && !c.dailyOnly)
     for (const l of c.lines)
       move(
         "material",

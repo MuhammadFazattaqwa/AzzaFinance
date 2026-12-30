@@ -31,9 +31,9 @@ Menu Rencana Dana telah dihapus. Migrasi ketujuh mengarsipkan rencana lama dan m
 
 ## Alur kerja
 
-Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo/stok awal, pembelian dan pengecekan sisa bahan, hasil produksi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
+Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo, belanja bahan per tanggal, hasil produksi dan stok produk jadi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
 
-- Bahan → catat sisa sebelum belanja → pembelian aktual; template menyarankan kebutuhan dikurangi sisa, minimal 0.
+- Bahan → pilih tanggal → jumlah dan biaya pembelian aktual → Cek ulang → Simpan. Tidak ada sisa atau akumulasi persediaan bahan antarhari; template langsung mengisi rencana belanja.
 - Produksi → produk dan jumlah selesai dibuat → stok siap → distribusi. Tidak perlu mengisi pemakaian bahan atau membagi biaya per produk.
 - Buku toko/setoran → jumlah terjual, retur layak, kerusakan dan sisa → kas diterima dan piutang.
 - Tanggungan → **Bayar → nominal/tanggal/sumber dana → Cek ulang → Simpan**. Pembayaran dan catatan utang terkait memakai satu transaksi kas.
@@ -41,7 +41,9 @@ Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/
 
 Lihat [buku toko](docs/BUKU_TOKO.md), [tanggungan](docs/TANGGUNGAN_RUTIN.md) dan [status implementasi](STATUS.md) untuk batas kemampuan yang masih perlu diselesaikan sebelum penggunaan produksi penuh.
 
-Produksi berdasarkan jumlah tetap mendukung penjualan, retur dan setoran. HPP per produk tidak dianggap Rp0: laporan menandainya tidak dirinci dan memakai omzet serta arus kas aktual, tanpa menampilkan laba sebagai angka pasti. Pembelian dan pencatatan sisa tersimpan atomik melalui Supabase yang sudah ada; tidak perlu migrasi tambahan untuk kolom JSON opsional ini.
+Jumlah bahan yang ditampilkan berasal dari pembelian pada tanggal terpilih. Tanggal tanpa pembelian menampilkan 0, sedangkan riwayat sebelumnya tetap tersimpan. Tampilan hari ini memuat ulang saat pergantian hari; pilihan tanggal historis tetap. Catatan persediaan lama tersedia dalam arsip dan tidak dihapus. Belanja baru tidak mengubah saldo persediaan lama atau membuat pergerakan stok bahan.
+
+Produksi berdasarkan jumlah tetap mendukung penjualan, retur dan setoran. Stok produk jadi tetap dilacak untuk pengiriman. HPP per produk tidak dianggap Rp0: laporan menandainya tidak dirinci dan memakai omzet, belanja bahan serta arus kas aktual, tanpa menampilkan laba sebagai angka pasti. Belanja dan dampak kas/utang tersimpan atomik melalui Supabase yang sudah ada; tidak perlu migrasi tambahan untuk metadata JSON opsional ini.
 
 ## Pemeriksaan
 

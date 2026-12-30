@@ -119,7 +119,16 @@ export function report(s: State, f: ReportFilter) {
     pending.length > 0 ||
     sales.some((x) => x.estimated) ||
     s.batches.some((b) => inRange(b.date) && b.estimated);
+  const dailyPurchases = s.purchases.filter(
+    (purchase) => purchase.dailyOnly && inRange(purchase.date),
+  );
+  const dailyPurchaseCost = sum(
+    dailyPurchases.map((purchase) => purchase.total),
+  );
+  const hasDailyPurchases =
+    !f.outletId && !f.productId && dailyPurchases.length > 0;
   const hasUncosted =
+    hasDailyPurchases ||
     sales.some((sale) => sale.uncosted) ||
     losses.some((loss) => loss.uncosted) ||
     (!f.outletId &&
@@ -198,6 +207,8 @@ export function report(s: State, f: ReportFilter) {
     provisional,
     hasUncosted,
     materialUseCost,
+    dailyPurchaseCost,
+    hasDailyPurchases,
     cashSurplus: incoming - outgoing,
     unclassifiedPayments,
     chart,

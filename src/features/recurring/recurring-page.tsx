@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { MoreHorizontal, ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { ActionMenu } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
 import { PageHeader } from "@/components/data/page-header";
 import { CommandButton } from "@/components/forms/command-form";
@@ -217,47 +218,42 @@ export function RecurringPage({
                                 disabled={!due || due.date > today()}
                               />
                             )}
-                            <details className="action-menu">
-                              <summary aria-label={`Pengaturan ${rule.name}`}>
-                                <MoreHorizontal size={20} />
-                              </summary>
-                              <div className="action-menu-content">
+                            <ActionMenu label={`Pengaturan ${rule.name}`}>
+                              <CommandButton
+                                kind="recurringRule"
+                                state={s}
+                                initial={rule}
+                                label="Ubah"
+                                variant="ghost"
+                              />
+                              {rule.attendanceRequired && (
                                 <CommandButton
-                                  kind="recurringRule"
+                                  kind="attendance"
                                   state={s}
-                                  initial={rule}
-                                  label="Ubah"
+                                  initial={{ ruleId: rule.id, date }}
+                                  label="Kehadiran"
                                   variant="ghost"
                                 />
-                                {rule.attendanceRequired && (
-                                  <CommandButton
-                                    kind="attendance"
-                                    state={s}
-                                    initial={{ ruleId: rule.id, date }}
-                                    label="Kehadiran"
-                                    variant="ghost"
-                                  />
-                                )}
-                                {debt?.balanceKnown === false && (
-                                  <CommandButton
-                                    kind="debtBalanceSet"
-                                    state={s}
-                                    initial={{ debtId: debt.id }}
-                                    label="Isi saldo utang"
-                                    variant="ghost"
-                                  />
-                                )}
-                                {!rule.ongoing && (
-                                  <CommandButton
-                                    kind="recurringSettle"
-                                    state={s}
-                                    initial={{ ruleId: rule.id }}
-                                    label="Tandai lunas"
-                                    variant="ghost"
-                                  />
-                                )}
-                              </div>
-                            </details>
+                              )}
+                              {debt?.balanceKnown === false && (
+                                <CommandButton
+                                  kind="debtBalanceSet"
+                                  state={s}
+                                  initial={{ debtId: debt.id }}
+                                  label="Isi saldo utang"
+                                  variant="ghost"
+                                />
+                              )}
+                              {!rule.ongoing && (
+                                <CommandButton
+                                  kind="recurringSettle"
+                                  state={s}
+                                  initial={{ ruleId: rule.id }}
+                                  label="Tandai lunas"
+                                  variant="ghost"
+                                />
+                              )}
+                            </ActionMenu>
                           </div>
                         </article>
                       );
