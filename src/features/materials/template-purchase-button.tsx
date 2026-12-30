@@ -5,7 +5,10 @@ import { CommandButton } from "@/components/forms/command-form";
 import { Button } from "@/components/ui/button";
 import type { State } from "@/lib/domain/types";
 import { estimateSchema } from "@/features/production/estimate";
-import { purchaseFromTemplate } from "./template-purchase";
+import {
+  purchaseFromTemplate,
+  missingTemplateMaterials,
+} from "./template-purchase";
 
 export function TemplatePurchaseButton({
   state,
@@ -17,8 +20,10 @@ export function TemplatePurchaseButton({
   label?: string;
 }) {
   let initial: ReturnType<typeof purchaseFromTemplate>;
+  let missing: ReturnType<typeof missingTemplateMaterials>;
   try {
     initial = purchaseFromTemplate(state, template);
+    missing = missingTemplateMaterials(state, template);
   } catch {
     return (
       <Button
@@ -30,6 +35,17 @@ export function TemplatePurchaseButton({
       </Button>
     );
   }
+  if (missing.length)
+    return (
+      <CommandButton
+        key={JSON.stringify(missing)}
+        state={state}
+        kind="templateMaterials"
+        initial={{ lines: missing, templateTitle: initial.templateTitle }}
+        label={label}
+        variant="secondary"
+      />
+    );
   return (
     <CommandButton
       key={JSON.stringify(initial)}

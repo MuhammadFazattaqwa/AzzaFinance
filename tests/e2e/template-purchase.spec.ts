@@ -142,9 +142,9 @@ for (const calculator of [false, true])
         .nth(0)
         .getByLabel("Total biaya baris (Rp)", { exact: true })
         .fill("125000");
-      await dialog
-        .getByLabel("Nama pemasok", { exact: true })
-        .fill("Pemasok harian");
+      await expect(
+        dialog.getByLabel("Nama pemasok", { exact: true }),
+      ).toHaveCount(0);
       await dialog
         .getByLabel("Akun pembayaran (untuk tunai)", { exact: true })
         .selectOption(account.sourceId);

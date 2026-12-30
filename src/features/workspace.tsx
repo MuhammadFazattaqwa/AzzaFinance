@@ -48,6 +48,7 @@ import { SavedTemplatePurchase } from "./materials/template-purchase-button";
 import {
   openingMaterialCorrection,
   openingCorrectionInput,
+  openingRecoveryInput,
 } from "./materials/opening-correction";
 import { RecurringPage } from "./recurring/recurring-page";
 import { recurringBudget } from "./recurring/schedule";
@@ -323,16 +324,29 @@ export function Workspace({
           <div className="section-actions">
             {btn("material", "Tambah bahan")}
             <SavedTemplatePurchase state={s} />
-            {role === "owner" && btn("openingMaterial", "Stok pembukaan bahan")}
+            {role === "owner" && btn("openingMaterial", "Stok awal bahan")}
           </div>
           <MaterialInventory state={s} query={query} />
+          {role === "owner" &&
+            s.materials.map((material) => {
+              const recovery = openingRecoveryInput(s, material.id);
+              return recovery ? (
+                <div className="alert alert-info" key={material.id}>
+                  <span>
+                    Riwayat stok awal <strong>{material.name}</strong> hilang,
+                    sementara saldo masih {number(material.qty)} {material.unit}{" "}
+                    · {rupiah(material.value)}.
+                  </span>
+                  {btn("recoverOpeningMaterial", "Pulihkan riwayat", recovery)}
+                </div>
+              ) : null;
+            })}
           {table(
             "Riwayat pembelian",
             [
               "Tanggal",
-              "Pemasok",
               "Bahan & jumlah",
-              "Total",
+              { label: "Total", align: "right" },
               "Pembayaran",
               "Sumber",
             ],
@@ -340,8 +354,10 @@ export function Workspace({
               row(
                 p.id,
                 [
-                  dateLabel(p.date),
-                  p.supplier,
+                  <span key="date">
+                    {dateLabel(p.date)}
+                    <small className="cell-sub">#{p.id.slice(0, 8)}</small>
+                  </span>,
                   <div className="item-lines" key="lines">
                     {p.lines.map((l, i) => (
                       <span key={i}>
@@ -357,7 +373,7 @@ export function Workspace({
                   </StatusBadge>,
                   source(p.id),
                 ],
-                p.supplier,
+                `${p.id} ${p.date} ${p.lines.map((line) => s.materials.find((material) => material.id === line.materialId)?.name ?? "").join(" ")}`,
               ),
             ),
           )}
@@ -1253,6 +1269,7 @@ export function actionLabel(action: string) {
       {
         product: "Katalog produk",
         material: "Bahan baku",
+        templateMaterials: "Pendaftaran bahan template",
         outlet: "Data lapak",
         account: "Akun / saldo awal",
         openingMaterial: "Stok bahan awal",
@@ -1298,7 +1315,7 @@ function locationLabel(s: State, location: string) {
           production: "Produksi",
           opening: "Pembukaan",
           opening_correction: "Koreksi stok awal",
-          supplier: "Pemasok",
+          supplier: "Pembelian bahan",
           sold: "Terjual",
           loss: "Rusak / hilang",
         } as Record<string, string>
@@ -1853,9 +1870,11 @@ function RecordDetail({
       {op?.type === "openingMaterial" && (
         <section className="panel detail-panel">
           <h2>
-            {op.openingCorrection
-              ? "Koreksi stok awal bahan"
-              : "Catatan stok awal bahan"}
+            {op.openingRecovery
+              ? "Pemulihan riwayat stok awal"
+              : op.openingCorrection
+                ? "Koreksi stok awal bahan"
+                : "Catatan stok awal bahan"}
           </h2>
           {openingCorrection?.material && (
             <p>

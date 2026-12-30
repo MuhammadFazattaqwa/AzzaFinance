@@ -28,7 +28,12 @@ import {
   syncRecurringDebts,
 } from "@/features/recurring/debt-link";
 import { allocateOffsets } from "./offsets";
-import { openingMaterialCorrection } from "@/features/materials/opening-correction";
+import {
+  openingMaterialCorrection,
+  openingRecoveryInput,
+  openingHistoryMatches,
+} from "@/features/materials/opening-correction";
+import { normalizedCatalogName } from "@/features/production/owner-catalog";
 
 export { assert, DomainError } from "./errors";
 function find<T extends { id: string }>(items: T[], id: string) {
@@ -554,6 +559,35 @@ export function execute(
         });
       break;
     }
+    case "templateMaterials": {
+      assert(
+        new Set(c.items.map((item) => normalizedCatalogName(item.name)))
+          .size === c.items.length,
+        "Nama bahan berulang. Gabungkan bahan yang sama sebelum menyimpan.",
+      );
+      for (const item of c.items) {
+        const matches = s.materials.filter(
+          (material) =>
+            normalizedCatalogName(material.name) ===
+            normalizedCatalogName(item.name),
+        );
+        assert(
+          matches.length <= 1,
+          `Nama ${item.name} ganda di master bahan. Periksa master terlebih dahulu.`,
+        );
+        if (matches.length) continue;
+        s.materials.push({
+          id: uid(),
+          name: item.name,
+          unit: item.unit,
+          referencePrice: item.referencePrice,
+          qty: "0",
+          value: 0,
+          active: true,
+        });
+      }
+      break;
+    }
     case "material": {
       const old = c.id ? find(s.materials, c.id) : undefined;
       if (old && old.unit !== c.unit)
@@ -623,6 +657,28 @@ export function execute(
       break;
     case "openingMaterial": {
       const m = find(s.materials, c.materialId);
+      assert(
+        !(c.correctSourceId && c.recoverMissingHistory),
+        "Pilih koreksi atau pemulihan riwayat.",
+      );
+      if (c.recoverMissingHistory) {
+        assert(
+          openingRecoveryInput(s, m.id),
+          "Pemulihan hanya untuk stok bahan yang riwayatnya kosong dan belum dibeli/dipakai produksi.",
+        );
+        assert(
+          c.expectedQty !== undefined &&
+            c.expectedValue !== undefined &&
+            exact(m.qty).eq(c.expectedQty) &&
+            m.value === c.expectedValue,
+          "Saldo berubah. Muat ulang sebelum memulihkan riwayat.",
+        );
+        assert(
+          exact(c.qty).eq(m.qty) && c.value === m.value,
+          "Pemulihan riwayat tidak boleh mengubah jumlah atau nilai stok.",
+        );
+        break;
+      }
       if (c.correctSourceId) {
         const correction = openingMaterialCorrection(s, c.correctSourceId);
         assert(correction.eligible, correction.reason);
@@ -643,9 +699,19 @@ export function execute(
           "Tanggal koreksi tidak boleh sebelum stok awal atau koreksi terakhir.",
         );
         assert(
-          !exact(m.qty).eq(c.qty) || m.value !== c.value,
+          !exact(m.qty).eq(c.qty) ||
+            m.value !== c.value ||
+            (c.openingDate !== undefined &&
+              c.openingDate !== correction.effectiveDate),
           "Tidak ada perubahan jumlah atau nilai stok.",
         );
+        if (c.openingDate) {
+          checkDate(s, c.openingDate);
+          for (const movement of s.movements.filter(
+            (move) => move.itemType === "material" && move.itemId === m.id,
+          ))
+            checkDate(s, movement.date);
+        }
         assert(
           exact(c.qty).gt(0) || c.value === 0,
           "Jumlah stok nol harus memiliki nilai persediaan Rp0.",
@@ -667,7 +733,9 @@ export function execute(
             p.lines.some((l) => l.materialId === m.id),
           ) &&
           !s.batches.some((b) => b.inputs.some((l) => l.materialId === m.id)),
-        "Saldo awal hanya sebelum bahan digunakan. Gunakan pembelian berikutnya.",
+        openingRecoveryInput(s, m.id)
+          ? "Saldo bahan masih ada, tetapi riwayatnya hilang. Gunakan Pulihkan riwayat stok awal."
+          : "Saldo awal hanya sebelum bahan digunakan. Gunakan Koreksi pada catatan awal atau pembelian berikutnya.",
       );
       m.qty = c.qty;
       m.value = c.value;
@@ -709,6 +777,9 @@ export function execute(
     }
     case "purchase": {
       const total = sum(c.lines.map((l) => l.amount));
+      const description = c.supplier
+        ? `Pembelian bahan · ${c.supplier}`
+        : `Pembelian bahan · #${source.slice(0, 8)}`;
       for (const line of c.lines) {
         const m = find(s.materials, line.materialId);
         m.qty = exact(m.qty).plus(line.qty).toFixed();
@@ -717,7 +788,7 @@ export function execute(
       s.purchases.push({
         id: source,
         date: c.date,
-        supplier: c.supplier,
+        ...(c.supplier ? { supplier: c.supplier } : {}),
         lines: c.lines,
         total,
         credit: c.credit,
@@ -725,7 +796,7 @@ export function execute(
       if (c.credit)
         s.debts.push({
           id: uid(),
-          creditor: c.supplier,
+          creditor: c.supplier || description,
           principal: total,
           interest: 0,
           fees: 0,
@@ -742,15 +813,7 @@ export function execute(
         });
       else {
         assert(c.accountId, "Pilih akun pembayaran.");
-        ledger(
-          s,
-          source,
-          c.date,
-          c.accountId,
-          -total,
-          "purchase",
-          `Pembelian bahan · ${c.supplier}`,
-        );
+        ledger(s, source, c.date, c.accountId, -total, "purchase", description);
       }
       if (c.planId) {
         assert(
@@ -1351,6 +1414,11 @@ export function execute(
     draft.postedSource = source;
   }
   recordMovements(previous, s, c, source);
+  if (c.type === "openingMaterial")
+    assert(
+      openingHistoryMatches(s, c.materialId),
+      "Saldo dan riwayat stok belum seimbang. Tidak ada perubahan yang disimpan.",
+    );
   s.operations.push({
     id: source,
     key: c.key,
@@ -1368,7 +1436,18 @@ export function execute(
             previousValue: find(previous.materials, c.materialId).value,
             qty: find(s.materials, c.materialId).qty,
             value: c.value,
+            ...(c.openingDate ? { openingDate: c.openingDate } : {}),
           },
+        }
+      : {}),
+    ...(c.type === "openingMaterial" && !c.correctSourceId
+      ? {
+          openingSnapshot: {
+            materialId: c.materialId,
+            qty: c.qty,
+            value: c.value,
+          },
+          ...(c.recoverMissingHistory ? { openingRecovery: true } : {}),
         }
       : {}),
   });
@@ -1396,6 +1475,7 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
     qty: string | number,
     cost: number,
     date = c.date,
+    reversalOf?: string,
   ) => {
     if (exact(qty).gt(0))
       s.movements.push({
@@ -1409,10 +1489,46 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
         to,
         qty: String(qty),
         cost,
+        ...(reversalOf ? { reversalOf } : {}),
       });
   };
   if (c.type === "openingMaterial") {
     if (c.correctSourceId) {
+      if (c.openingDate) {
+        const moves = before.movements.filter(
+          (move) =>
+            move.itemType === "material" && move.itemId === c.materialId,
+        );
+        const reversed = new Set(
+          moves.flatMap((move) => (move.reversalOf ? [move.reversalOf] : [])),
+        );
+        for (const original of moves.filter(
+          (move) => !move.reversalOf && !reversed.has(move.id),
+        )) {
+          move(
+            "material",
+            c.materialId,
+            "",
+            original.to === "warehouse" ? "warehouse" : "opening_correction",
+            original.to === "warehouse" ? "opening_correction" : "warehouse",
+            original.qty,
+            original.cost,
+            original.date,
+            original.id,
+          );
+        }
+        move(
+          "material",
+          c.materialId,
+          "",
+          "opening_correction",
+          "warehouse",
+          c.qty,
+          c.value,
+          c.openingDate,
+        );
+        return;
+      }
       const old = find(before.materials, c.materialId);
       move(
         "material",

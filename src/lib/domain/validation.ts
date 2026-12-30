@@ -148,6 +148,14 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     ...base,
+    type: z.literal("templateMaterials"),
+    items: z
+      .array(z.object({ name, unit: name, referencePrice: money }))
+      .min(1)
+      .max(50),
+  }),
+  z.object({
+    ...base,
     type: z.literal("outlet"),
     id: id.optional(),
     name,
@@ -175,6 +183,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     value: money,
     reason: name,
     correctSourceId: id.optional(),
+    recoverMissingHistory: z.boolean().optional(),
+    openingDate: date.optional(),
     expectedQty: z
       .string()
       .regex(/^(0|[1-9]\d*)(\.\d{1,3})?$/)
@@ -202,7 +212,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("purchase"),
     planId: id.optional(),
-    supplier: name,
+    supplier: z.string().trim().max(120).optional(),
     accountId: id.optional(),
     credit: z.boolean(),
     dueDate: z.union([date, z.literal("")]),

@@ -7,6 +7,8 @@ import { exact } from "@/lib/domain/finance";
 import {
   openingCorrectionInput,
   openingMaterialCorrection,
+  openingRecoveryInput,
+  openingHistoryMatches,
 } from "@/features/materials/opening-correction";
 
 function fixture() {
@@ -58,6 +60,124 @@ function fixture() {
   };
 }
 describe("Auditable opening-material corrections", () => {
+  it("recovers deleted opening history at the confirmed date without changing stock or cash", () => {
+    const f = fixture(),
+      original = structuredClone(
+        f.state.operations.find((op) => op.id === f.opening),
+      );
+    f.state.movements = [];
+    const date = addDays(today(), -1),
+      input = openingRecoveryInput(f.state, f.material)!;
+    const command = {
+      type: "openingMaterial",
+      ...input,
+      date,
+      key: randomUUID(),
+      reason: "Pemulihan riwayat yang dihapus manual",
+    };
+    const recovery = f.post(command);
+    expect(f.state.materials[0]).toMatchObject({ qty: "10", value: 10000 });
+    expect(f.state.movements).toMatchObject([
+      {
+        source: recovery.sourceId,
+        date,
+        qty: "10",
+        cost: 10000,
+        from: "opening",
+        to: "warehouse",
+      },
+    ]);
+    expect(f.state.operations.find((op) => op.id === f.opening)).toEqual(
+      original,
+    );
+    expect(f.state.operations.at(-1)?.openingRecovery).toBe(true);
+    expect(f.state.operations.at(-1)?.openingSnapshot).toEqual({
+      materialId: f.material,
+      qty: "10",
+      value: 10000,
+    });
+    expect(f.state.ledger).toEqual([]);
+    expect(openingHistoryMatches(f.state, f.material)).toBe(true);
+    expect(f.post(command).duplicate).toBe(true);
+    expect(() => f.post({ ...command, key: randomUUID() })).toThrow(
+      "Pemulihan hanya",
+    );
+  });
+  it("rejects recovery that changes balances, is stale or is requested by an operator", () => {
+    const f = fixture();
+    f.state.movements = [];
+    const command = {
+      type: "openingMaterial",
+      ...openingRecoveryInput(f.state, f.material),
+      reason: "Riwayat dihapus",
+    };
+    expect(() => f.post({ ...command, qty: "11" })).toThrow(
+      "tidak boleh mengubah",
+    );
+    expect(() => f.post({ ...command, expectedValue: 9000 })).toThrow(
+      "Saldo berubah",
+    );
+    expect(() => f.post(command, { ...f.actor, role: "operator" })).toThrow(
+      "pemilik",
+    );
+    expect(() => f.post({ ...command, correctSourceId: f.opening })).toThrow(
+      "Pilih koreksi",
+    );
+    expect(f.state.movements).toEqual([]);
+  });
+  it("corrects only the opening date, retains the original and keeps subsequent date fixes linear", () => {
+    const f = fixture(),
+      original = structuredClone(f.state.movements[0]);
+    const first = addDays(today(), -3),
+      second = addDays(today(), -4);
+    f.post(f.correction({ qty: "10", value: 10000, openingDate: first }));
+    expect(f.state.movements[0]).toEqual(original);
+    expect(f.state.movements[1]).toMatchObject({
+      reversalOf: original.id,
+      date: original.date,
+      qty: "10",
+      cost: 10000,
+      from: "warehouse",
+    });
+    expect(f.state.movements[2]).toMatchObject({
+      date: first,
+      qty: "10",
+      cost: 10000,
+      to: "warehouse",
+    });
+    expect(openingMaterialCorrection(f.state, f.opening).effectiveDate).toBe(
+      first,
+    );
+    f.post(f.correction({ qty: "10", value: 10000, openingDate: second }));
+    expect(f.state.movements).toHaveLength(5);
+    expect(openingMaterialCorrection(f.state, f.opening).effectiveDate).toBe(
+      second,
+    );
+    expect(openingHistoryMatches(f.state, f.material)).toBe(true);
+    expect(f.state.materials[0]).toMatchObject({ qty: "10", value: 10000 });
+    expect(f.state.ledger).toEqual([]);
+  });
+  it("rejects future or locked target dates and refuses partial missing history", () => {
+    const f = fixture(),
+      target = addDays(today(), -3);
+    expect(() =>
+      f.post(f.correction({ openingDate: addDays(today(), 1) })),
+    ).toThrow("masa depan");
+    f.state.periods.push({
+      id: randomUUID(),
+      date: target,
+      status: "locked",
+      reason: "Ditutup",
+    });
+    expect(() => f.post(f.correction({ openingDate: target }))).toThrow(
+      "dikunci",
+    );
+    f.state.periods = [];
+    f.post(f.correction({ openingDate: undefined }));
+    f.state.movements.shift();
+    expect(openingRecoveryInput(f.state, f.material)).toBeNull();
+    expect(() => f.post(f.correction())).toThrow();
+  });
   it("preserves the original entry and balances stock quantity/value through correction movements", () => {
     const f = fixture(),
       original = structuredClone(f.state.movements[0]),

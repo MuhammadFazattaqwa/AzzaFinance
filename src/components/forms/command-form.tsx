@@ -216,6 +216,11 @@ export function formConfig(
         },
       ],
     },
+    templateMaterials: {
+      title: "Daftarkan bahan dari template",
+      hint: "Menyimpan nama, satuan dan harga acuan. Stok tetap nol; pembelian dan pembayaran dicatat setelah bahan terdaftar.",
+      fields: [date],
+    },
     outlet: {
       title: initial.id ? "Ubah lapak & harga" : "Tambah lapak",
       hint: "Model konsinyasi menggunakan harga setoran neto. Harga khusus hanya berlaku untuk pengiriman baru.",
@@ -248,7 +253,7 @@ export function formConfig(
         date,
         sel("materialId", "Bahan", options(s.materials)),
         t("qty", "Jumlah dalam satuan stok"),
-        m("value", "Nilai stok pembukaan (Rp)"),
+        m("value", "Total nilai stok awal (Rp)"),
         {
           ...t("reason", "Keterangan stok awal"),
           hint: "Contoh: Sisa bahan yang sudah tersedia sebelum mulai memakai aplikasi.",
@@ -257,9 +262,14 @@ export function formConfig(
     },
     correctOpeningMaterial: {
       title: "Koreksi stok awal bahan",
-      hint: "Catatan stok awal tetap tersimpan. Sistem mencatat pembalikan dan penggantinya pada tanggal koreksi, tanpa mengubah kas atau biaya produksi yang sudah diposting.",
+      hint: "Catatan awal tetap tersimpan. Koreksi tanggal, jumlah atau nilai dicatat berjejak tanpa mengubah kas. Hanya untuk bahan yang belum dibeli lagi atau dipakai produksi.",
       fields: [
-        date,
+        {
+          key: "openingDate",
+          label: "Tanggal stok awal yang benar",
+          type: "date",
+          default: today(),
+        },
         t(
           "qty",
           `Jumlah stok yang benar (${s.materials.find((m) => m.id === initial.materialId)?.unit ?? "satuan stok"})`,
@@ -268,6 +278,17 @@ export function formConfig(
         {
           ...t("reason", "Alasan koreksi"),
           hint: "Contoh: Salah memasukkan jumlah pada catatan stok awal.",
+        },
+      ],
+    },
+    recoverOpeningMaterial: {
+      title: "Pulihkan riwayat stok awal",
+      hint: "Mencatat ulang riwayat yang hilang berdasarkan saldo bahan yang masih tersimpan. Jumlah dan nilai stok tidak ditambah lagi.",
+      fields: [
+        { ...date, label: "Tanggal stok awal yang benar" },
+        {
+          ...t("reason", "Keterangan pemulihan"),
+          hint: "Contoh: Riwayat terhapus manual; saldo bahan masih benar.",
         },
       ],
     },
@@ -307,7 +328,6 @@ export function formConfig(
       hint: "Nominal per baris adalah total pembelian beserta biaya terkait. Pembelian kredit tidak mengurangi kas.",
       fields: [
         date,
-        t("supplier", "Nama pemasok"),
         check("credit", "Pembelian kredit / belum dibayar"),
         sel("accountId", "Akun pembayaran (untuk tunai)", accounts, true),
         {
@@ -774,6 +794,7 @@ export function CommandEditor({
     }));
   const needsStock = kind === "delivery" || kind === "directSale";
   const stockUnavailable = needsStock && lotOptions.length === 0;
+  const materialsUnavailable = kind === "purchase" && s.materials.length === 0;
   function field(f: Field, value: unknown, onChange: (v: unknown) => void) {
     const inputId = `form-${f.key}`;
     if (f.type === "checkbox")
@@ -800,7 +821,16 @@ export function CommandEditor({
             aria-label={f.label}
             value={String(value ?? "")}
             required={!f.optional}
-            onChange={(e) => onChange(e.target.value)}
+            onInvalid={(event) => {
+              if (event.currentTarget.validity.valueMissing)
+                event.currentTarget.setCustomValidity(
+                  "Pilih salah satu pilihan terlebih dahulu.",
+                );
+            }}
+            onChange={(e) => {
+              e.currentTarget.setCustomValidity("");
+              onChange(e.target.value);
+            }}
           >
             <option value="">
               {f.optional ? "Belum diisi / tidak digunakan" : "Pilih…"}
@@ -957,6 +987,15 @@ export function CommandEditor({
     { key: "amount", label: "Total biaya baris (Rp)", type: "number" },
   ];
   const inputFields: Field[] = purchaseFields.slice(0, 2);
+  const templateMaterialFields: Field[] = [
+    { key: "name", label: "Nama bahan" },
+    { key: "unit", label: "Satuan stok" },
+    {
+      key: "referencePrice",
+      label: "Harga acuan per unit (Rp)",
+      type: "number",
+    },
+  ];
   const outputFields: Field[] = [
     {
       key: "productId",
@@ -993,7 +1032,8 @@ export function CommandEditor({
       ...values,
       key: key.current,
     };
-    if (kind === "correctOpeningMaterial") c.type = "openingMaterial";
+    if (kind === "correctOpeningMaterial" || kind === "recoverOpeningMaterial")
+      c.type = "openingMaterial";
     for (const f of config.fields)
       if (f.optional && (c[f.key] === "" || c[f.key] === undefined)) {
         if (
@@ -1026,6 +1066,9 @@ export function CommandEditor({
       else delete c.deduction;
     }
     if (kind === "purchase") c.lines = asLines(lines, purchaseFields);
+    if (kind === "purchase") delete c.supplier;
+    if (kind === "templateMaterials")
+      c.items = asLines(lines, templateMaterialFields);
     if (kind === "production") {
       c.inputs = asLines(lines, inputFields);
       c.outputs = asLines(outputs, outputFields);
@@ -1073,7 +1116,7 @@ export function CommandEditor({
     ) ?? 0;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (stockUnavailable) return;
+    if (stockUnavailable || materialsUnavailable) return;
     if (!review) {
       setReview(true);
       return;
@@ -1095,7 +1138,11 @@ export function CommandEditor({
       setSuccess(
         kind === "correctOpeningMaterial"
           ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
-          : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+          : kind === "recoverOpeningMaterial"
+            ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
+            : kind === "templateMaterials"
+              ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
+              : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
       );
     } catch {
       setError(
@@ -1186,6 +1233,19 @@ export function CommandEditor({
                 <span>{error}</span>
               </div>
             )}
+            {kind === "templateMaterials" && (
+              <div className="alert alert-info">
+                <span>
+                  <strong>
+                    Bahan dari template: {String(initial.templateTitle ?? "")}
+                  </strong>
+                  <br />
+                  Daftar bahan belum tersedia. Periksa satuan tiap bahan sebelum
+                  menyimpan. Satuan awal “unit” bisa diganti sesuai catatan
+                  Anda; tidak ada konversi otomatis.
+                </span>
+              </div>
+            )}
             {kind === "purchase" &&
               typeof initial.templateTitle === "string" && (
                 <div className="alert alert-info">
@@ -1194,7 +1254,7 @@ export function CommandEditor({
                     <p>
                       Periksa jumlah yang dibeli hari ini, satuan stok, dan
                       total biaya aktual. Hapus bahan yang tidak dibeli. Pilih
-                      pemasok dan sumber dana sebelum menyimpan.
+                      tanggal dan sumber dana sebelum menyimpan.
                     </p>
                     {Array.isArray(initial.templateWarnings) &&
                       initial.templateWarnings.length > 0 && (
@@ -1226,6 +1286,35 @@ export function CommandEditor({
                   </div>
                 );
               })()}
+            {kind === "recoverOpeningMaterial" && (
+              <div className="alert alert-info">
+                <span>
+                  <strong>
+                    {
+                      s.materials.find(
+                        (material) => material.id === initial.materialId,
+                      )?.name
+                    }
+                  </strong>
+                  <br />
+                  Saldo tersimpan {number(String(initial.qty ?? "0"))}{" "}
+                  {
+                    s.materials.find(
+                      (material) => material.id === initial.materialId,
+                    )?.unit
+                  }{" "}
+                  · {rupiah(Number(initial.value ?? 0))}. Pilih tanggal stok
+                  awal yang benar; pemulihan tidak mengubah saldo ini.
+                </span>
+              </div>
+            )}
+            {kind === "openingMaterial" && (
+              <p className="inline-note">
+                Gunakan sekali untuk bahan yang sudah tersedia saat mulai
+                mencatat. Bahan yang baru dibeli dicatat melalui Catat
+                pembelian.
+              </p>
+            )}
             <div className="form-grid">
               {config.fields.map((f) =>
                 field(f, values[f.key], (v) => set(f.key, v)),
@@ -1339,7 +1428,25 @@ export function CommandEditor({
                 </div>
               </details>
             )}
+            {kind === "templateMaterials" &&
+              lineEditor(
+                "Bahan yang belum terdaftar",
+                lines,
+                setLines,
+                templateMaterialFields,
+              )}
+            {kind === "purchase" && materialsUnavailable && (
+              <div className="alert alert-info">
+                <span>
+                  Belum ada bahan di master. Tutup formulir, lalu pilih{" "}
+                  <strong>Pembelian dari template</strong> untuk mendaftarkan
+                  bahan, atau <strong>Tambah bahan</strong> untuk mengisi
+                  manual.
+                </span>
+              </div>
+            )}
             {kind === "purchase" &&
+              !materialsUnavailable &&
               lineEditor("Bahan dibeli", lines, setLines, purchaseFields)}
             {kind === "production" && (
               <>
@@ -1611,17 +1718,23 @@ export function CommandEditor({
             >
               {review ? "Ubah" : "Batal"}
             </Button>
-            {canDraft && !review && !stockUnavailable && (
-              <Button
-                variant="secondary"
-                type="button"
-                disabled={busy}
-                onClick={saveDraft}
-              >
-                Simpan draf
-              </Button>
-            )}
-            <Button type="submit" disabled={busy || stockUnavailable}>
+            {canDraft &&
+              !review &&
+              !stockUnavailable &&
+              !materialsUnavailable && (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={busy}
+                  onClick={saveDraft}
+                >
+                  Simpan draf
+                </Button>
+              )}
+            <Button
+              type="submit"
+              disabled={busy || stockUnavailable || materialsUnavailable}
+            >
               {busy ? (
                 <>
                   <LoaderCircle className="spin" size={16} />

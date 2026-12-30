@@ -2,6 +2,25 @@ import type { State } from "@/lib/domain/types";
 import { calculateEstimate } from "@/features/production/estimate";
 import { normalizedCatalogName } from "@/features/production/owner-catalog";
 
+export function missingTemplateMaterials(state: State, input: unknown) {
+  const estimate = calculateEstimate(input),
+    seen = new Set<string>();
+  return estimate.materials.flatMap((material) => {
+    const name = normalizedCatalogName(material.name);
+    if (
+      seen.has(name) ||
+      state.materials.some(
+        (candidate) => normalizedCatalogName(candidate.name) === name,
+      )
+    )
+      return [];
+    seen.add(name);
+    return [
+      { name: material.name, unit: "unit", referencePrice: material.price },
+    ];
+  });
+}
+
 // A template only prepares editable form input. Posting still goes through the
 // normal validated purchase command and atomic Supabase transaction.
 export function purchaseFromTemplate(state: State, input: unknown) {

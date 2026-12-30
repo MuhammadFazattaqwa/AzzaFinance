@@ -8,7 +8,10 @@ import {
   catalogCommand,
   ownerProductionTemplate,
 } from "@/features/production/owner-catalog";
-import { purchaseFromTemplate } from "@/features/materials/template-purchase";
+import {
+  purchaseFromTemplate,
+  missingTemplateMaterials,
+} from "@/features/materials/template-purchase";
 
 function fixture() {
   const actor: Actor = {
@@ -38,6 +41,106 @@ function fixture() {
   return { state, actor, accountId: account.sourceId };
 }
 describe("Editable purchases prepared from production templates", () => {
+  it("registers missing template materials atomically without creating stock or cash", () => {
+    const actor: Actor = {
+      id: randomUUID(),
+      businessId: randomUUID(),
+      role: "operator",
+    };
+    const state = emptyState(actor.businessId),
+      template = ownerProductionTemplate();
+    const items = missingTemplateMaterials(state, template);
+    const command = {
+      type: "templateMaterials",
+      date: today(),
+      key: randomUUID(),
+      items,
+    };
+    expect(items).toHaveLength(9);
+    const result = execute(state, command, actor);
+    expect(result.state.materials).toHaveLength(9);
+    expect(
+      result.state.materials.every(
+        (material) => material.qty === "0" && material.value === 0,
+      ),
+    ).toBe(true);
+    expect(result.state.ledger).toEqual([]);
+    expect(result.state.purchases).toEqual([]);
+    expect(
+      purchaseFromTemplate(result.state, template).lines.every(
+        (line) => line.materialId !== "",
+      ),
+    ).toBe(true);
+    expect(execute(result.state, command, actor).duplicate).toBe(true);
+  });
+  it("preserves matching material IDs, units, prices and stock on registration", () => {
+    const f = fixture(),
+      before = structuredClone(f.state.materials[0]);
+    const next = execute(
+      f.state,
+      {
+        type: "templateMaterials",
+        date: today(),
+        key: randomUUID(),
+        items: [
+          { name: "TAHU PUTIH", unit: "kg", referencePrice: 999 },
+          { name: "Bahan baru", unit: "gram", referencePrice: 100 },
+        ],
+      },
+      f.actor,
+    ).state;
+    expect(next.materials[0]).toEqual(before);
+    expect(next.materials).toHaveLength(10);
+    expect(next.materials.at(-1)).toMatchObject({
+      name: "Bahan baru",
+      unit: "gram",
+      referencePrice: 100,
+      qty: "0",
+      value: 0,
+    });
+    expect(missingTemplateMaterials(next, ownerProductionTemplate())).toEqual(
+      [],
+    );
+  });
+  it("rejects duplicate setup names and invalid units without partial changes", () => {
+    const f = fixture(),
+      before = structuredClone(f.state);
+    for (const items of [
+      [
+        { name: "Baru", unit: "unit", referencePrice: 1 },
+        { name: "BARU", unit: "kg", referencePrice: 1 },
+      ],
+      [
+        { name: "Baru", unit: "unit", referencePrice: 1 },
+        { name: "Lain", unit: "", referencePrice: 1 },
+      ],
+    ])
+      expect(() =>
+        execute(
+          f.state,
+          {
+            type: "templateMaterials",
+            date: today(),
+            key: randomUUID(),
+            items,
+          },
+          f.actor,
+        ),
+      ).toThrow();
+    expect(f.state).toEqual(before);
+    expect(() =>
+      execute(
+        f.state,
+        {
+          type: "templateMaterials",
+          date: today(),
+          key: randomUUID(),
+          items: [{ name: "Baru", unit: "unit", referencePrice: 1 }],
+        },
+        { ...f.actor, businessId: randomUUID() },
+      ),
+    ).toThrow("usaha");
+  });
   it("copies nine material purchases totalling Rp877.500 without posting anything", () => {
     const f = fixture(),
       before = structuredClone(f.state),

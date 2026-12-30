@@ -10,7 +10,10 @@ import {
   catalogCommand,
   assertCatalogOnly,
 } from "@/features/production/owner-catalog";
-import { openingCorrectionInput } from "@/features/materials/opening-correction";
+import {
+  openingCorrectionInput,
+  openingRecoveryInput,
+} from "@/features/materials/opening-correction";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -210,6 +213,56 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       [correctionBusiness, correctionOwner],
     );
     expect(unchanged.rows[0].state).toEqual(stored.rows[0].state);
+    // Simulate the owner's direct deletion outside application workflows.
+    await db.query(
+      "delete from public.inventory_movements where business_id=$1",
+      [correctionBusiness],
+    );
+    const damaged = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [correctionBusiness, correctionOwner],
+    );
+    current = damaged.rows[0].state;
+    const recovery = await save({
+      type: "openingMaterial",
+      ...openingRecoveryInput(current, material),
+      reason: "Pulihkan riwayat yang dihapus manual",
+    });
+    const recovered = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [correctionBusiness, correctionOwner],
+    );
+    expect(recovered.rows[0].state.materials[0]).toMatchObject({
+      qty: "12",
+      value: 18000,
+    });
+    expect(recovered.rows[0].state.movements).toHaveLength(1);
+    expect(recovered.rows[0].state.operations.at(-1)?.openingRecovery).toBe(
+      true,
+    );
+    await save({
+      type: "openingMaterial",
+      ...openingCorrectionInput(current, recovery),
+      openingDate: addDays(date, -1),
+      reason: "Tanggal stok awal dikoreksi",
+    });
+    const redated = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [correctionBusiness, correctionOwner],
+    );
+    expect(redated.rows[0].state.movements).toHaveLength(3);
+    expect(redated.rows[0].state.movements[0]).toEqual(
+      recovered.rows[0].state.movements[0],
+    );
+    expect(redated.rows[0].state.movements[1].reversalOf).toBe(
+      redated.rows[0].state.movements[0].id,
+    );
+    expect(redated.rows[0].state.movements[2].date).toBe(addDays(date, -1));
+    expect(redated.rows[0].state.materials[0]).toMatchObject({
+      qty: "12",
+      value: 18000,
+    });
+    expect(redated.rows[0].state.ledger).toEqual([]);
   });
   it("round-trips the confirmed catalog and template without cash or stock", async () => {
     const catalogBusiness = randomUUID(),
@@ -260,6 +313,69 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
         (t) => catalogCommand(stored, t, date) === null,
       ),
     ).toBe(true);
+    const existing = stored.materials[0];
+    const registration = execute(
+      catalog,
+      {
+        type: "templateMaterials",
+        date,
+        key: randomUUID(),
+        items: [
+          { name: existing.name, unit: "kg", referencePrice: 1 },
+          { name: "Bahan template baru", unit: "unit", referencePrice: 900 },
+        ],
+      },
+      catalogActor,
+    );
+    await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+      catalogBusiness,
+      catalogOwner,
+      catalog.revision,
+      JSON.stringify(registration.state),
+    ]);
+    const registered = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [catalogBusiness, catalogOwner],
+    );
+    expect(registered.rows[0].state.materials[0]).toEqual(existing);
+    expect(registered.rows[0].state.materials).toHaveLength(10);
+    expect(registered.rows[0].state.materials.at(-1)).toMatchObject({
+      name: "Bahan template baru",
+      qty: "0",
+      value: 0,
+      referencePrice: 900,
+    });
+    expect(registered.rows[0].state.ledger).toEqual([]);
+    const registeredState = registered.rows[0].state;
+    const purchase = execute(
+      registeredState,
+      {
+        type: "purchase",
+        date,
+        key: randomUUID(),
+        credit: true,
+        dueDate: "",
+        lines: [{ materialId: existing.id, qty: "1", amount: 1250 }],
+      },
+      catalogActor,
+    );
+    await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+      catalogBusiness,
+      catalogOwner,
+      registeredState.revision,
+      JSON.stringify(purchase.state),
+    ]);
+    const purchased = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [catalogBusiness, catalogOwner],
+    );
+    expect(purchased.rows[0].state.purchases[0].supplier).toBeUndefined();
+    expect(purchased.rows[0].state.debts[0]).toMatchObject({
+      principal: 1250,
+      source: purchase.sourceId,
+      creditor: `Pembelian bahan · #${purchase.sourceId.slice(0, 8)}`,
+    });
+    expect(purchased.rows[0].state.ledger).toEqual([]);
   });
   it("rejects new fund plans at the database boundary", async () => {
     const result = execute(

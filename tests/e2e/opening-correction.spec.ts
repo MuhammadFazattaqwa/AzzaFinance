@@ -84,6 +84,9 @@ test("owner reviews and saves an opening correction with preserved history", asy
     page.getByRole("heading", { name: "Koreksi stok awal bahan" }),
   ).toBeVisible();
   await page
+    .getByLabel("Tanggal stok awal yang benar", { exact: true })
+    .fill(addDays(today(), -2));
+  await page
     .getByLabel("Jumlah stok yang benar (unit)", { exact: true })
     .fill("150");
   await page
@@ -108,4 +111,8 @@ test("owner reviews and saves an opening correction with preserved history", asy
   expect(state.movements).toHaveLength(3);
   expect(state.ledger).toEqual([]);
   expect(state.operations.at(-1)?.openingCorrection?.sourceId).toBe(opening);
+  expect(state.operations.at(-1)?.openingCorrection?.openingDate).toBe(
+    addDays(today(), -2),
+  );
+  expect(state.movements.at(-1)?.date).toBe(addDays(today(), -2));
 });

@@ -83,8 +83,8 @@ export function UsageGuide({ role }: { role: Role }) {
               </li>
               <li>
                 Jika bahan sudah tersedia, buka{" "}
-                <Link href="/materials">Bahan baku → Stok pembukaan bahan</Link>
-                . Isi jumlah dan nilai biaya sebenarnya sebelum bahan pernah
+                <Link href="/materials">Bahan baku → Stok awal bahan</Link>. Isi
+                jumlah dan nilai biaya sebenarnya sebelum bahan pernah
                 dibeli/dipakai di aplikasi.
               </li>
               <li>
@@ -102,8 +102,9 @@ export function UsageGuide({ role }: { role: Role }) {
             </p>
           )}
           <p className="guide-note">
-            Jika mulai dari belum ada stok, lanjutkan dari pembelian bahan di
-            bawah.
+            Stok awal untuk bahan yang sudah ada saat mulai mencatat. Pembelian
+            untuk bahan yang baru dibeli. Jangan mencatat bahan yang sama
+            melalui kedua formulir. Jika belum ada stok, mulai dari pembelian.
           </p>
         </section>
         <section aria-labelledby="guide-daily-title">
@@ -124,8 +125,8 @@ export function UsageGuide({ role }: { role: Role }) {
                 <li>
                   Pilih <strong>Catat pembelian</strong>, atau{" "}
                   <strong>Pembelian dari template</strong> untuk mengisi daftar
-                  bahan dari template tersimpan. Isi tanggal, pemasok, dan akun
-                  pembayaran jika dibayar tunai.
+                  bahan dari template tersimpan. Isi tanggal dan akun pembayaran
+                  jika dibayar tunai.
                 </li>
                 <li>
                   Tambahkan bahan, jumlah dalam satuan stok, dan{" "}

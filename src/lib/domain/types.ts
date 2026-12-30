@@ -38,7 +38,7 @@ export type CashEntry = Entity & {
 };
 export type Purchase = Entity & {
   date: string;
-  supplier: string;
+  supplier?: string;
   lines: { materialId: string; qty: string; amount: number }[];
   total: number;
   credit: boolean;
@@ -188,7 +188,10 @@ export type Operation = Entity & {
     previousValue: number;
     qty: string;
     value: number;
+    openingDate?: string;
   };
+  openingRecovery?: boolean;
+  openingSnapshot?: { materialId: string; qty: string; value: number };
   key: string;
   fingerprint: string;
   type: string;
@@ -350,6 +353,7 @@ export type State = {
     date: string;
   })[];
   movements: (Entity & {
+    reversalOf?: string;
     source: string;
     date: string;
     itemType: "material" | "product";

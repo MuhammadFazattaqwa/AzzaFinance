@@ -235,6 +235,68 @@ describe("PRD acceptance: inventory and settlements", () => {
     expect(balance(f.state, f.cash)).toBe(900000);
     expect(report(f.state, { from: monday, to: date }).profit).toBe(0);
   });
+  it("cash material purchases can be posted without a supplier", () => {
+    const f = fixture();
+    const purchase = f.post({
+      type: "purchase",
+      credit: false,
+      dueDate: "",
+      accountId: f.cash,
+      lines: [{ materialId: f.material, qty: "5", amount: 100000 }],
+    });
+    expect(f.state.purchases[0].supplier).toBeUndefined();
+    expect(f.state.materials[0]).toMatchObject({ qty: "5", value: 100000 });
+    expect(balance(f.state, f.cash)).toBe(900000);
+    expect(
+      f.state.ledger.find((entry) => entry.source === purchase.sourceId)
+        ?.description,
+    ).toBe(`Pembelian bahan · #${purchase.sourceId.slice(0, 8)}`);
+  });
+  it("credit purchases without a supplier retain distinct source-linked debts", () => {
+    const f = fixture(),
+      sources = [];
+    for (const supplier of [undefined, ""])
+      sources.push(
+        f.post({
+          type: "purchase",
+          supplier,
+          credit: true,
+          dueDate: "",
+          lines: [{ materialId: f.material, qty: "1", amount: 10000 }],
+        }).sourceId,
+      );
+    expect(balance(f.state, f.cash)).toBe(1000000);
+    expect(f.state.debts).toHaveLength(2);
+    expect(new Set(f.state.debts.map((debt) => debt.creditor)).size).toBe(2);
+    for (const source of sources)
+      expect(
+        f.state.debts.find((debt) => debt.source === source)?.creditor,
+      ).toBe(`Pembelian bahan · #${source.slice(0, 8)}`);
+    expect(
+      f.state.purchases.every((purchase) => purchase.supplier === undefined),
+    ).toBe(true);
+  });
+  it("opening material stock leaves cash unchanged and later purchases add only the new stock", () => {
+    const f = fixture();
+    f.post({
+      type: "openingMaterial",
+      materialId: f.material,
+      qty: "5",
+      value: 100000,
+      reason: "Sisa bahan sebelum mulai mencatat",
+    });
+    expect(balance(f.state, f.cash)).toBe(1000000);
+    f.post({
+      type: "purchase",
+      credit: false,
+      dueDate: "",
+      accountId: f.cash,
+      lines: [{ materialId: f.material, qty: "2", amount: 50000 }],
+    });
+    expect(f.state.materials[0]).toMatchObject({ qty: "7", value: 150000 });
+    expect(balance(f.state, f.cash)).toBe(950000);
+    expect(f.state.batches).toEqual([]);
+  });
   it("AC-03 delivery moves goods without revenue/cash; insufficient stock rolls back", () => {
     const f = fixture(),
       lot = f.produce();

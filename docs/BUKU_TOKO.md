@@ -9,6 +9,8 @@ Penyesuaian berdasarkan dua foto dan konfirmasi pengguna:
 
 ## Master data dan template pemilik
 
+**Alur stok bahan:** gunakan **Stok awal bahan** sekali untuk barang yang sudah tersedia saat mulai mencatat; isian ini menambah saldo persediaan tanpa mencatat kas keluar baru. Untuk bahan yang baru dibeli, gunakan **Catat pembelian** atau **Pembelian dari template**. Pembelian menambah stok dan mencatat kas keluar jika tunai, atau utang jika kredit. Barang yang sama tidak dicatat melalui kedua formulir. Setelah stok tersedia, **Tambah produksi** mencatat pemakaian bahan dan menghasilkan stok produk siap kirim.
+
 Perintah `npm.cmd run db:catalog-setup` menyimpan empat produk, sembilan bahan/pos biaya dengan harga acuan, 21 lapak, dan **Template produksi Azza Snack**. Jalankan setelah konfigurasi Supabase, bootstrap usaha, dan setup tanggungan. Opsi `-- --dry-run` memvalidasi rencana tanpa menyimpan. Perintah bisa diulang untuk melanjutkan impor terputus; penanda operasi mencegah duplikasi dan menjaga perubahan pemilik setelah impor.
 
 | Produk | Jumlah dalam template | Harga jual per unit |
@@ -34,11 +36,13 @@ Jika tidak ada stok yang memenuhi syarat, formulir menampilkan alasan dan tautan
 
 ## Koreksi stok awal bahan
 
-Pemilik dapat membuka **Bahan baku → Riwayat pergerakan stok → Koreksi** pada baris Pembukaan → Gudang. Tombol yang sama tersedia melalui **Rincian → Koreksi stok awal**. Isi jumlah dan total nilai stok yang benar, tanggal koreksi, dan alasan, kemudian **Cek ulang → Simpan**.
+Pemilik dapat membuka **Bahan baku → Riwayat pergerakan stok → Koreksi** pada baris Pembukaan → Gudang. Tombol yang sama tersedia melalui **Rincian → Koreksi stok awal**. Isi **Tanggal stok awal yang benar**, jumlah dan total nilai stok yang benar, serta alasan, kemudian **Cek ulang → Simpan**. Tanggal stok awal boleh diperbaiki ke hari yang lebih awal selama periode terkait belum dikunci dan bahan belum dibeli/dipakai berikutnya. Tanggal pencatatan koreksi mengikuti hari penyimpanan, sedangkan jejak pergerakan mempertahankan tanggal bisnis masing-masing.
 
-Koreksi hanya tersedia sebelum bahan dibeli lagi atau digunakan dalam produksi, dengan periode stok awal yang belum dikunci. Stok yang ditampilkan saat membuka formulir harus tetap sama ketika disimpan; data yang sudah berubah meminta pengguna memuat ulang. Tanggal koreksi tidak boleh mendahului pembukaan atau koreksi sebelumnya. Jumlah nol harus bernilai Rp0; perubahan yang sama persis ditolak.
+Koreksi hanya tersedia sebelum bahan dibeli lagi atau digunakan dalam produksi, dengan periode stok awal/pergerakan/target yang belum dikunci. Stok yang ditampilkan saat membuka formulir harus tetap sama ketika disimpan; data yang sudah berubah meminta pengguna memuat ulang. Jumlah nol harus bernilai Rp0; perubahan yang sama persis ditolak. Koreksi tanggal membalik pergerakan aktif pada tanggal asal lalu mencatat penggantinya pada tanggal yang benar. Setiap pembalikan menunjuk baris asal sehingga koreksi berulang tidak membalik baris yang sama berkali-kali.
 
 Sistem menyimpan catatan asli, membalik jumlah/nilai sebelumnya melalui pergerakan koreksi, lalu mencatat jumlah/nilai penggantinya. Tidak ada perubahan kas atau laba dari pencatatan ini. Idempotensi, otorisasi pemilik dan RPC atomik yang sama tetap berlaku; tidak memerlukan migrasi tambahan. Koreksi stok yang sudah dipakai dan koreksi produk jadi masih memerlukan alur terpisah yang belum tersedia.
+
+Jika baris `inventory_movements` sudah terhapus manual tetapi saldo bahan masih ada, jangan menambah stok awal kedua. Untuk bahan yang seluruh riwayatnya kosong dan belum dibeli/dipakai, halaman Bahan baku menyediakan **Pulihkan riwayat**. Pemilik memeriksa saldo yang ditampilkan, memilih tanggal stok awal yang benar dan memberi keterangan. Pemulihan membuat satu catatan berjejak berdasarkan saldo tersebut, tanpa menambah jumlah, nilai persediaan atau kas. Riwayat yang hanya terhapus sebagian memerlukan pemeriksaan lebih lanjut dan tidak dipulihkan otomatis. Gunakan Koreksi/Pulihkan riwayat melalui aplikasi untuk menjaga saldo dan pergerakan tetap sesuai.
 
 ## Kalkulator produksi
 
@@ -50,9 +54,11 @@ Template tersimpan terbaru langsung dibuka saat masuk kalkulator. Jumlah dan har
 
 Di **Bahan baku**, pilih **Pembelian dari template**. Sistem memakai template tersimpan terbaru yang valid; jika ada beberapa, pilih melalui daftar template. Jika belum ada, **Siapkan template harian** membuka kalkulator. Dari kalkulator, tombol **Gunakan untuk pembelian** memakai angka yang sedang ditampilkan, termasuk perubahan yang belum disimpan.
 
-Formulir pembelian terisi daftar bahan, jumlah pembelian satu siklus dan total biaya per baris (`jumlah dibeli × harga per satuan`). Jumlah bahan terpakai, biaya langsung produksi dan pengali siklus bulanan tidak dimasukkan sebagai pembelian tambahan. Cocokkan satuan stok; tidak ada konversi otomatis. Bahan yang namanya hilang, tidak aktif atau ganda perlu dipilih manual, dengan nama template dan nominal tetap terlihat. Baris biaya Rp0 atau melebihi batas diberi petunjuk untuk diperbaiki.
+Jika nama bahan belum ada di master, tombol terlebih dahulu membuka **Daftarkan bahan dari template**. Periksa nama, satuan stok, dan harga acuan; satuan awal `unit` dapat disesuaikan sebelum transaksi. Pilih **Cek ulang → Simpan → Selesai**, lalu buka lagi **Pembelian dari template**. Pendaftaran menyimpan semua bahan baru dalam satu transaksi tanpa menambah stok atau menggerakkan kas, serta mempertahankan ID/satuan/harga bahan yang sudah ada. Daftar yang kosong tidak lagi diarahkan ke formulir pembelian dengan pilihan bahan kosong.
 
-Sesuaikan pembelian aktual hari itu, hapus bahan yang tidak dibeli, isi pemasok/tanggal dan akun pembayaran atau status kredit. Pilih **Cek ulang → Simpan**. Hanya tahap Simpan yang menambah stok dan mencatat pembayaran/utang melalui alur pembelian biasa. Stok lama tetap ditambahkan dengan pembelian baru, dan template tidak diubah oleh transaksi pembelian. Lanjutkan **Produksi → Tambah produksi** untuk mencatat pemakaian bahan dan hasil produk; pembelian sendiri belum menambah stok produk siap kirim.
+Formulir pembelian terisi daftar bahan, jumlah pembelian satu siklus dan total biaya per baris (`jumlah dibeli × harga per satuan`). Jumlah bahan terpakai, biaya langsung produksi dan pengali siklus bulanan tidak dimasukkan sebagai pembelian tambahan. Cocokkan satuan stok; tidak ada konversi otomatis. Nama tidak aktif atau ganda tetap perlu dipilih manual, dengan nama template dan nominal tetap terlihat. Baris biaya Rp0 atau melebihi batas diberi petunjuk untuk diperbaiki.
+
+Sesuaikan pembelian aktual hari itu, hapus bahan yang tidak dibeli, isi tanggal dan akun pembayaran atau status kredit. Isian pemasok dihapus sesuai permintaan pemilik. Pilih **Cek ulang → Simpan**. Hanya tahap Simpan yang menambah stok dan mencatat pembayaran/utang melalui alur pembelian biasa. Stok lama tetap ditambahkan dengan pembelian baru, dan template tidak diubah oleh transaksi pembelian. Pembelian kredit diberi nama berdasarkan referensi pembelian sehingga beberapa utang tetap dapat dibedakan. Lanjutkan **Produksi → Tambah produksi** untuk mencatat pemakaian bahan dan hasil produk; pembelian sendiri belum menambah stok produk siap kirim.
 
 | Angka contoh | Nilai |
 |---|---:|
