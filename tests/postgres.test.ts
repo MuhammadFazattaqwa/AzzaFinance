@@ -20,6 +20,7 @@ import { receiptDeductionCorrectionInput } from "@/features/settlements/outlet-d
 import { receiptNet, receiptFree, receiptDeducted } from "@/lib/domain/finance";
 import { orderProgress } from "@/features/orders/service";
 import { recurringAgenda } from "@/features/recurring/schedule";
+import { productStock } from "@/lib/domain/product-stock";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -109,6 +110,133 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("persists inspected next-day returns and a 300-unit target as only 296 new units without losing historical cost", async () => {
+    const b = randomUUID(),
+      u = randomUUID(),
+      yesterday = addDays(today(), -1);
+    await db.query("insert into auth.users(id) values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Retur dan target uji",
+    ]);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    let s = emptyState(b);
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = (
+        await db.query<{ state: State }>(
+          "select public.read_business($1,$2) state",
+          [b, u],
+        )
+      ).rows[0].state;
+      return r.sourceId;
+    };
+    const productId = await save({
+        type: "product",
+        date: yesterday,
+        name: "Tahu Bakso",
+        unit: "Biji",
+        price: 2200,
+      }),
+      outletId = await save({
+        type: "outlet",
+        date: yesterday,
+        name: "Lapak retur",
+        prices: {},
+      }),
+      lotId = await save({
+        type: "openingStock",
+        date: yesterday,
+        productId,
+        qty: 300,
+        value: 877500,
+        estimated: false,
+        expiresOn: yesterday,
+        reason: "Stok uji",
+      });
+    const deliveryId = await save({
+      type: "delivery",
+      date: yesterday,
+      outletId,
+      lines: [{ lotId, qty: 300, price: 2200 }],
+    });
+    await save({
+      type: "reconcile",
+      deliveryId,
+      reuseReturns: true,
+      salesDate: yesterday,
+      receiptDate: today(),
+      receipt: 0,
+      lines: [
+        {
+          lineId: s.deliveries[0].lines[0].id,
+          sold: 296,
+          returned: 4,
+          damaged: 0,
+          remaining: 0,
+          saleable: true,
+          returnedExpiresOn: addDays(today(), 2),
+        },
+      ],
+    });
+    expect(productStock(s, productId, today()).available).toBe(4);
+    expect(s.lots[0]).toMatchObject({
+      expiresOn: yesterday,
+      ready: 4,
+      totalCost: 877500,
+    });
+    const batchId = await save({
+      type: "production",
+      targetStock: true,
+      quantityOnly: true,
+      inputs: [],
+      directCost: 0,
+      estimated: true,
+      outputs: [{ productId, qty: 300, expectedReady: 4, expiresOn: today() }],
+    });
+    expect(productStock(s, productId, today()).available).toBe(300);
+    expect(s.lots.at(-1)).toMatchObject({
+      batchId,
+      qty: 296,
+      ready: 296,
+      uncosted: true,
+    });
+    expect(s.batches.at(-1)?.targets?.[0]).toMatchObject({
+      targetQty: 300,
+      returnedQty: 4,
+      producedQty: 296,
+    });
+    expect(s.ledger).toHaveLength(0);
+    await save({
+      type: "directSale",
+      customer: "Pembeli retur",
+      amountReceived: 0,
+      lines: [{ lotId, qty: 4, price: 2200 }],
+    });
+    expect(s.lots[0].returnedStock?.[0]).toMatchObject({
+      qty: 0,
+      receivedQty: 4,
+      expiresOn: addDays(today(), 2),
+    });
+    expect(
+      s.sales
+        .filter((sale) => sale.lotId === lotId)
+        .reduce((n, sale) => n + sale.cost, 0),
+    ).toBe(877500);
+    const normalized = await db.query<{ qty: string; ready: string }>(
+      "select qty,ready from public.production_outputs where business_id=$1 and id=$2",
+      [b, s.lots.at(-1)!.id],
+    );
+    expect(Number(normalized.rows[0].qty)).toBe(296);
+    expect(Number(normalized.rows[0].ready)).toBe(296);
+  });
   it("posts firm outlet orders as full sales and blocks incomplete handovers at the database boundary", async () => {
     const b = randomUUID(),
       u = randomUUID();

@@ -30,7 +30,7 @@ Lapak sesuai urutan konfirmasi: SUWARNO, PAK AS AD, PAK SALIM, MAMAT, PAK FAIZIN
 
 Pilihan **Produk & lot** mengambil stok produk jadi yang masih tersedia dan belum melewati batas layak jual pada tanggal pengiriman. Katalog produk dan template perhitungan saja belum membuat stok.
 
-- Untuk produksi baru, buka **Produksi → Tambah produksi**, isi produk, jumlah aktual dan batas layak jual. Hasilnya tersimpan sebagai lot dan dapat dipilih untuk pengiriman. Bahan dan pembeliannya dicatat terpisah.
+- Untuk produksi baru, catat retur layak lebih dulu. Buka **Produksi → Tambah produksi**, isi produk, **Target stok siap** dan batas layak jual produksi baru. Jumlah baru dihitung setelah dikurangi retur/stok lain yang masih layak, lalu tersimpan sebagai lot dan dapat dikirim. Bahan dan pembeliannya dicatat terpisah.
 - Untuk barang jadi yang memang sudah tersedia saat mulai memakai aplikasi, pemilik dapat membuka **Produksi → Stok awal produk**. Masukkan jumlah aktual, nilai biaya stok (bukan harga jual), batas layak jual, dan dasar pencatatan. Jangan mencatat barang yang sama melalui stok awal dan produksi sekaligus.
 - Setelah tersimpan, buka kembali **Distribusi → Buat pengiriman**, lalu pilih produk/lot dan jumlah kirim. Pengiriman hanya memindahkan stok; omzet dan setoran dicatat pada alur rekonsiliasi berikutnya.
 
@@ -111,6 +111,16 @@ Buka **Distribusi → Pesanan → Tambah pesanan**. Pilih **Lapak / toko** atau 
 - **Buat pengiriman** biasa tetap untuk barang titip jual dengan perhitungan terjual/retur/sisa. Pilihan pesanan pada alur tersebut hanya mempertahankan kompatibilitas pesanan lama. Pesanan pasti baru memakai **Serahkan pesanan**.
 
 ## Isian cepat retur
+
+### Retur layak dan target produksi
+
+Pada rekonsiliasi, isi **Retur layak**, periksa barang, centang **Retur sudah diperiksa dan layak dijual kembali**, lalu isi **Retur layak dipakai sampai**. Tanggal harus minimal tanggal pencatatan retur. Retur dari pengiriman kemarin dapat dinyatakan layak dengan tanggal hasil pemeriksaan Anda; batas produksi lama tetap tersimpan dan tidak diperpanjang untuk stok lain. Barang rusak tetap masuk kolom Rusak/hilang, bukan retur layak.
+
+Retur yang tersimpan langsung tersedia di stok siap sampai tanggal tersebut. Saat dikirim/dijual lagi, sisa retur berkurang; riwayat penerimaan tidak ditambahkan lagi sebagai stok baru. Jika barang yang sama dikirim dan kembali lagi, stok tetap mengikuti jumlah yang benar-benar ada, bukan jumlah kumulatif seluruh kejadian retur. Harga/biaya historis tetap mengikuti lot asal.
+
+Sesudah mencatat retur, buka Produksi. **Target stok siap 300**, **Retur layak 4**, **Stok siap lain 0** menghasilkan **Produksi baru 296** dan total siap 300. Berlaku per varian. Jika ada stok siap lain 6, produksi baru menjadi 290. Hanya jumlah baru yang disimpan sebagai hasil produksi; stok retur tidak dibuat ulang atau dipindahkan biayanya ke produksi baru.
+
+Jika stok sudah memenuhi target, tidak ada produksi baru yang perlu dicatat. Target di bawah stok yang tersedia tidak menghapus barang. Perubahan stok saat formulir terbuka ditolak agar pengguna memuat ulang hitungan; pengulangan kiriman yang sama tidak membuat produksi ganda. Catat retur sebelum produksi: retur yang baru dimasukkan belakangan tidak menulis ulang produksi yang sudah terposting. Draf produksi lama diberi penjelasan bahwa isinya masih jumlah produksi aktual.
 
 Pada dialog retur/setoran, setelah mengisi retur dan rusak, pengguna dapat mengonfirmasi **Laporan barang lengkap, tidak ada sisa di toko**. Hanya setelah konfirmasi tersebut:
 

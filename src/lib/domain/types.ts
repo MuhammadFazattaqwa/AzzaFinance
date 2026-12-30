@@ -49,6 +49,7 @@ export type Purchase = Entity & {
   credit: boolean;
 };
 export type Batch = Entity & {
+  targets?: ProductionTarget[];
   uncosted?: boolean;
   date: string;
   note: string;
@@ -59,6 +60,14 @@ export type Batch = Entity & {
   lotIds: string[];
 };
 export type Lot = Entity & {
+  returnedStock?: {
+    id: string;
+    source: string;
+    date: string;
+    expiresOn: string;
+    receivedQty: number;
+    qty: number;
+  }[];
   uncosted?: boolean;
   batchId: string;
   productId: string;
@@ -69,6 +78,14 @@ export type Lot = Entity & {
   disposedCost: number;
   estimated: boolean;
   expiresOn: string;
+};
+export type ProductionTarget = {
+  productId: string;
+  targetQty: number;
+  returnedQty: number;
+  otherReadyQty: number;
+  stockBefore: number;
+  producedQty: number;
 };
 export type Delivery = Entity & {
   orderId?: string;
@@ -91,6 +108,8 @@ export type Reconciliation = Entity & {
   salesDate: string;
   note: string;
   lines: {
+    returnedExpiresOn?: string;
+    saleable?: boolean;
     lineId: string;
     sold: number;
     returned: number;

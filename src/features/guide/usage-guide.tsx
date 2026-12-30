@@ -162,7 +162,7 @@ export function UsageGuide({ role }: { role: Role }) {
               id="produksi"
               number={2}
               title="Catat hasil produksi"
-              summary="Isi jumlah produk yang selesai dibuat dan siap dikirim."
+              summary="Tentukan target stok siap setelah memperhitungkan retur layak."
               href="/production"
               action="Buka Produksi"
             >
@@ -172,8 +172,9 @@ export function UsageGuide({ role }: { role: Role }) {
                   produksi.
                 </li>
                 <li>
-                  Tambahkan jenis produk hasil, jumlah aktual, serta tanggal{" "}
-                  <strong>Layak jual sampai</strong>.
+                  Catat retur layak terlebih dahulu. Tambahkan jenis produk,
+                  <strong> Target stok siap</strong>, serta tanggal{" "}
+                  <strong>Produksi baru layak jual sampai</strong>.
                 </li>
                 <li>
                   Klik <strong>Cek ulang → Simpan</strong>. Lihat hasilnya pada{" "}
@@ -181,10 +182,11 @@ export function UsageGuide({ role }: { role: Role }) {
                 </li>
               </ol>
               <p className="guide-example">
-                Contoh: membuat 300 Tahu Bakso → catat jumlah 300. Stok siap
-                bertambah 300 dan dapat dipilih saat pengiriman. Ini belum
-                menjadi penjualan atau uang masuk. Belanja bahan dicatat
-                terpisah per tanggal; biaya tidak dibagi per produk.
+                Contoh: target 300 Tahu Bakso, ada retur layak 4 dan tidak ada
+                stok siap lain → produksi baru 296, sehingga total siap 300.
+                Perhitungan berlaku per produk. Ini belum menjadi penjualan atau
+                uang masuk. Belanja bahan dicatat terpisah per tanggal; biaya
+                tidak dibagi per produk.
               </p>
               <p className="guide-note">
                 <Link href="/production/calculator">Kalkulator produksi</Link>{" "}
@@ -266,8 +268,11 @@ export function UsageGuide({ role }: { role: Role }) {
                   <strong>
                     Retur sudah diperiksa dan layak dijual kembali
                   </strong>
-                  . Barang yang sudah lewat batas layak jual tidak dapat masuk
-                  stok siap.
+                  . Isi <strong>Retur layak dipakai sampai</strong> sesuai hasil
+                  pemeriksaan. Retur langsung menambah stok siap pada tanggal
+                  pencatatan dan bisa dipakai sampai tanggal itu, termasuk retur
+                  keesokan hari dari pengiriman sebelumnya. Barang rusak tidak
+                  masuk stok siap.
                 </li>
                 <li>
                   Isi <strong>Setoran diterima</strong> sebesar uang yang

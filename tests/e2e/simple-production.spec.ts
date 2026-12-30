@@ -115,7 +115,9 @@ test("quantity-only production and daily purchases preserve independent stock an
     page.getByLabel("Alokasi total biaya SKU (Rp)", { exact: true }),
   ).toHaveCount(0);
   await page.getByLabel("Produk hasil", { exact: true }).selectOption(product);
-  await page.getByLabel("Hasil aktual (unit jual)", { exact: true }).fill("20");
+  await page
+    .getByLabel("Target stok siap (unit jual)", { exact: true })
+    .fill("20");
   const save = async () => {
     await page.getByRole("button", { name: "Cek ulang", exact: true }).click();
     await page.getByRole("button", { name: "Simpan", exact: true }).click();

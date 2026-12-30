@@ -1,5 +1,6 @@
 import type { State } from "./types";
 import { number } from "@/lib/formatting";
+import { lotStock } from "./product-stock";
 
 export type ReadyStockIssue = { lotId: string; message: string };
 export function readyStockIssues(
@@ -27,10 +28,10 @@ export function readyStockIssues(
       )
     )
       message = `${label}: isi jumlah dengan angka bulat minimal 1 pada setiap baris.`;
-    else if (lot.expiresOn < date)
+    else if (lotStock(lot, date).available === 0 && lot.ready > 0)
       message = `${label}: lot sudah melewati batas layak jual pada tanggal ini. Pilih lot lain.`;
-    else if (requested > lot.ready)
-      message = `${label}: total diminta ${number(requested)} ${unit}, stok siap ${number(lot.ready)} ${unit} (kurang ${number(requested - lot.ready)} ${unit}). Kurangi jumlah atau catat hasil produksi tambahan.`;
+    else if (requested > lotStock(lot, date).available)
+      message = `${label}: total diminta ${number(requested)} ${unit}, stok siap ${number(lotStock(lot, date).available)} ${unit} (kurang ${number(requested - lotStock(lot, date).available)} ${unit}). Kurangi jumlah atau catat hasil produksi tambahan.`;
     return message ? [{ lotId, message }] : [];
   });
 }

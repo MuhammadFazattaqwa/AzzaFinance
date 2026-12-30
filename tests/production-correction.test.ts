@@ -178,7 +178,8 @@ describe("Audited production quantity correction", () => {
       ],
     });
     const before = structuredClone(f.state);
-    expect(() => f.correct(5)).toThrow("minimal 6");
+    expect(() => f.correct(5)).toThrow("minimal 8");
+    expect(() => f.correct(7)).toThrow("minimal 8");
     f.correct(10);
     expect(f.state.lots[0]).toMatchObject({ qty: 10, ready: 4, disposed: 4 });
     for (const key of [

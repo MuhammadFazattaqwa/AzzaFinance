@@ -36,7 +36,7 @@ Migrasi kedelapan menambahkan pesanan tambahan dan hari libur. Untuk database ya
 Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo, belanja bahan per tanggal, hasil produksi dan stok produk jadi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
 
 - Bahan → pilih tanggal → jumlah dan biaya pembelian aktual → Cek ulang → Simpan. Tidak ada sisa atau akumulasi persediaan bahan antarhari; template langsung mengisi rencana belanja.
-- Produksi → produk dan jumlah selesai dibuat → stok siap → distribusi. Tidak perlu mengisi pemakaian bahan atau membagi biaya per produk.
+- Retur layak → periksa kondisi dan isi tanggal layak dipakai → langsung masuk stok siap. Produksi → target stok siap per produk → sistem menghitung jumlah baru setelah dikurangi retur dan stok layak lain. Contoh target 300 − retur 4 = produksi baru 296, stok siap total 300. Tidak perlu mengisi pemakaian bahan atau membagi biaya per produk.
 - Distribusi → **Pesanan → Tambah pesanan** untuk lapak atau pelanggan langsung. Pilih **Serahkan pesanan** saat seluruh barang siap; jumlah lengkap langsung tercatat terjual tanpa alur sisa/retur konsinyasi. Uang masuk sesuai pembayaran aktual; kekurangannya menjadi piutang. Pesanan yang baru dicatat belum mengurangi stok atau menambah kas/omzet.
 - Buku toko/setoran → jumlah terjual, retur layak, kerusakan dan sisa → kas diterima dan piutang.
 - Tanggungan → **Bayar → nominal/tanggal/sumber dana → Cek ulang → Simpan**. Pembayaran dan catatan utang terkait memakai satu transaksi kas.
@@ -48,6 +48,8 @@ Lihat [buku toko](docs/BUKU_TOKO.md), [tanggungan](docs/TANGGUNGAN_RUTIN.md) dan
 Jumlah bahan yang ditampilkan berasal dari pembelian pada tanggal terpilih. Tanggal tanpa pembelian menampilkan 0, sedangkan riwayat sebelumnya tetap tersimpan. Tampilan hari ini memuat ulang saat pergantian hari; pilihan tanggal historis tetap. Catatan persediaan lama tersedia dalam arsip dan tidak dihapus. Belanja baru tidak mengubah saldo persediaan lama atau membuat pergerakan stok bahan.
 
 Produksi berdasarkan jumlah tetap mendukung penjualan, retur dan setoran. Stok produk jadi tetap dilacak untuk pengiriman. HPP per produk tidak dianggap Rp0: laporan menandainya tidak dirinci dan memakai omzet, belanja bahan serta arus kas aktual, tanpa menampilkan laba sebagai angka pasti. Belanja dan dampak kas/utang tersimpan atomik melalui Supabase yang sudah ada; tidak perlu migrasi tambahan untuk metadata JSON opsional ini.
+
+Retur layak memiliki jumlah tersisa dan batas tanggal sendiri, tanpa memperpanjang seluruh stok produksi lama. Retur yang melewati batas yang dipilih tidak ditawarkan untuk pengiriman. Target produksi menghitung seluruh stok layak yang masih ada; pemakaian retur tidak dicatat sebagai produksi baru. Riwayat produksi menyimpan target, retur, stok lain dan jumlah baru. Draf lama tetap memakai jumlah produksi aktual dengan keterangan pada formulir. Perubahan retur/target ini memakai metadata JSON dan RPC yang sudah ada, tanpa migrasi SQL tambahan.
 
 ## Pemeriksaan
 

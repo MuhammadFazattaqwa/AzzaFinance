@@ -61,6 +61,8 @@ import { RecurringPage } from "./recurring/recurring-page";
 import { recurringBudget } from "./recurring/schedule";
 import { receiptDeductionCorrectionInput } from "./settlements/outlet-deduction";
 import { z } from "zod";
+import { productStock, lotStock } from "@/lib/domain/product-stock";
+import { ProductionTargetPreview } from "./production/target-preview";
 import {
   OrdersPage,
   OrderDetail,
@@ -81,7 +83,7 @@ const titles: Record<string, [string, string, string, string]> = {
   ],
   production: [
     "Produksi",
-    "Jumlah hasil produksi yang selesai dibuat dan siap dikirim ke lapak.",
+    "Tentukan target stok siap; retur layak mengurangi jumlah produksi baru.",
     "production",
     "Tambah produksi",
   ],
@@ -316,7 +318,7 @@ export function Workspace({
                   <strong key="n">{p.name}</strong>,
                   p.unit,
                   money(p.price),
-                  `${sum(s.lots.filter((l) => l.productId === p.id).map((l) => l.ready))} ${p.unit}`,
+                  `${productStock(s, p.id, today()).available} ${p.unit}`,
                   <StatusBadge key="s" tone={p.active ? "success" : "neutral"}>
                     {p.active ? "Aktif" : "Nonaktif"}
                   </StatusBadge>,
@@ -437,7 +439,7 @@ export function Workspace({
             [
               "Produk / lot",
               "Jumlah hasil",
-              "Stok gudang",
+              "Stok layak siap",
               "Layak sampai",
               "Sumber",
               ...(role === "owner" ? ["Tindakan"] : []),
@@ -451,8 +453,24 @@ export function Workspace({
                     <small className="cell-sub">Lot {l.id.slice(0, 8)}</small>
                   </span>,
                   l.qty,
-                  l.ready,
-                  dateLabel(l.expiresOn),
+                  <span key="ready">
+                    {lotStock(l, today()).available}
+                    {l.ready !== lotStock(l, today()).available && (
+                      <small className="cell-sub">
+                        Fisik {l.ready}; sebagian tidak layak pada tanggal ini
+                      </small>
+                    )}
+                  </span>,
+                  <span key="expiry">
+                    Produksi: {dateLabel(l.expiresOn)}
+                    {l.returnedStock
+                      ?.filter((r) => r.qty > 0)
+                      .map((r) => (
+                        <small className="cell-sub" key={r.id}>
+                          Retur {r.qty}: sampai {dateLabel(r.expiresOn)}
+                        </small>
+                      ))}
+                  </span>,
                   source(l.batchId || l.id),
                   ...(role === "owner"
                     ? [
@@ -2188,6 +2206,16 @@ function RecordDetail({
       )}
       {batch && (
         <>
+          {batch.targets && (
+            <section className="panel detail-panel">
+              <h2>Target saat pencatatan produksi</h2>
+              <ProductionTargetPreview state={s} rows={batch.targets} />
+              <p className="subtle">
+                Target memperhitungkan stok siap saat produksi disimpan. Koreksi
+                jumlah setelahnya tetap dicatat terpisah dalam riwayat.
+              </p>
+            </section>
+          )}
           {batch.uncosted ? (
             <p className="inline-note">
               Hasil produksi dicatat berdasarkan jumlah. Sisa bahan diperiksa
@@ -2249,7 +2277,7 @@ function RecordDetail({
                 cells: [
                   `${ref(s, l.productId)} · ${l.id.slice(0, 8)}`,
                   l.qty,
-                  l.ready,
+                  lotStock(l, today()).available,
                   ...(!batch.uncosted
                     ? [l.uncosted ? "—" : money(l.totalCost)]
                     : []),

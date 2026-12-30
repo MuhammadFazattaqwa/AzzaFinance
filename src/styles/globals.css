@@ -4093,6 +4093,46 @@ input[readonly] {
   margin-top: 24px;
   min-width: 0;
 }
+.production-target-preview {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.production-target-preview article {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 14px;
+  background: var(--surface-subtle);
+}
+.production-target-preview h4 {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.production-target-preview dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.production-target-preview dt {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.production-target-preview dd {
+  margin: 5px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.production-target-preview .production-target-total dd {
+  color: var(--primary);
+}
+.return-expiry {
+  margin-top: 16px;
+}
+@media (max-width: 639px) {
+  .production-target-preview dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .holiday-options legend {
   font-weight: 600;
   margin-bottom: 8px;

@@ -28,6 +28,12 @@ import {
   settlementCash,
 } from "@/features/settlements/outlet-deduction";
 import { receiptNet } from "@/lib/domain/finance";
+import { lotStock, productStock } from "@/lib/domain/product-stock";
+import {
+  productionTargets,
+  validateProductionTargets,
+} from "@/features/production/targets";
+import { ProductionTargetPreview } from "@/features/production/target-preview";
 import {
   orderProgress,
   prepareOrderFulfillment,
@@ -47,6 +53,7 @@ type Field = {
   optional?: boolean;
   hint?: string;
   error?: string;
+  min?: number;
 };
 type Line = Record<string, string | number | boolean>;
 const factorOptions = [
@@ -770,6 +777,24 @@ export function CommandEditor({
         ? Object.fromEntries(initial.lines.map((l) => [l.lineId, l]))
         : {},
     );
+  const usesTargets =
+    kind === "production" &&
+    initial.targetStock !== false &&
+    !(initial.draftId && initial.targetStock === undefined);
+  const targetInputs = outputs
+    .filter((output) => output.productId)
+    .map((output) => ({
+      productId: String(output.productId),
+      qty: Number(output.qty) || 0,
+      expectedReady: productStock(
+        s,
+        String(output.productId),
+        String(values.date || today()),
+      ).available,
+    }));
+  const targetRows = usesTargets
+    ? productionTargets(s, targetInputs, String(values.date || today()))
+    : [];
   const [prices, setPrices] = useState<Record<string, number>>(
     (initial.prices as Record<string, number>) ?? {},
   );
@@ -921,10 +946,10 @@ export function CommandEditor({
     setReview(false);
   }
   const lotOptions = s.lots
-    .filter((l) => l.ready > 0 && l.expiresOn >= String(values.date || today()))
+    .filter((l) => lotStock(l, String(values.date || today())).available > 0)
     .map((l) => ({
       value: l.id,
-      label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${l.ready} ${s.products.find((p) => p.id === l.productId)?.unit} siap`,
+      label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${lotStock(l, String(values.date || today())).available} ${s.products.find((p) => p.id === l.productId)?.unit} siap`,
     }));
   const needsStock = kind === "delivery" || kind === "directSale";
   const stockUnavailable = needsStock && lotOptions.length === 0;
@@ -1019,7 +1044,7 @@ export function CommandEditor({
                   ? "decimal"
                   : undefined
             }
-            min={f.type === "number" ? 0 : undefined}
+            min={f.type === "number" ? (f.min ?? 0) : undefined}
             step={f.type === "number" ? 1 : undefined}
             maxLength={f.type === "text" || !f.type ? 120 : undefined}
             required={!f.optional}
@@ -1202,10 +1227,17 @@ export function CommandEditor({
         .filter((p) => p.active)
         .map((p) => ({ value: p.id, label: `${p.name} (${p.unit})` })),
     },
-    { key: "qty", label: "Hasil aktual (unit jual)", type: "number" },
+    {
+      key: "qty",
+      label: usesTargets
+        ? "Target stok siap (unit jual)"
+        : "Hasil aktual (unit jual)",
+      type: "number",
+      min: 1,
+    },
     {
       key: "expiresOn",
-      label: "Layak jual sampai",
+      label: "Produksi baru layak jual sampai",
       type: "date",
       default: today(),
     },
@@ -1279,11 +1311,21 @@ export function CommandEditor({
     if (kind === "templateMaterials")
       c.items = asLines(lines, templateMaterialFields);
     if (kind === "production") {
+      c.targetStock = usesTargets;
       c.quantityOnly = true;
       c.inputs = [];
       c.directCost = 0;
       c.estimated = true;
       c.outputs = asLines(outputs, outputFields);
+      if (usesTargets)
+        c.outputs = (c.outputs as Record<string, unknown>[]).map((output) => ({
+          ...output,
+          expectedReady: productStock(
+            s,
+            String(output.productId),
+            String(c.date),
+          ).available,
+        }));
     }
     if (kind === "delivery" || kind === "directSale")
       c.lines = asLines(lines, stockFields);
@@ -1299,7 +1341,8 @@ export function CommandEditor({
         c.outletId = selectedOrder.outletId;
       else delete c.outletId;
     }
-    if (kind === "reconcile")
+    if (kind === "reconcile") {
+      c.reuseReturns = true;
       c.lines = delivery?.lines
         .filter((l) => remainingQty(l) > 0)
         .map((l) => ({
@@ -1310,7 +1353,15 @@ export function CommandEditor({
           remaining: remainingQty(l),
           saleable: false,
           ...dispositions[l.id],
+          ...(Number(dispositions[l.id]?.returned) > 0
+            ? {
+                returnedExpiresOn: String(
+                  dispositions[l.id]?.returnedExpiresOn ?? "",
+                ),
+              }
+            : { returnedExpiresOn: undefined }),
         }));
+    }
     if (kind === "rules")
       c.weights = [0, 1, 2, 3, 4].map((i) => Number(c[`weight${i}`]));
     if (kind === "debt")
@@ -1334,6 +1385,21 @@ export function CommandEditor({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (stockUnavailable || materialsUnavailable) return;
+    if (usesTargets) {
+      try {
+        validateProductionTargets(
+          s,
+          targetInputs,
+          String(values.date || today()),
+        );
+      } catch (error) {
+        setError(
+          error instanceof Error ? error.message : "Periksa target produksi.",
+        );
+        setReview(false);
+        return;
+      }
+    }
     if (["reconcile", "receipt"].includes(kind)) {
       try {
         if (deductionEnabled && selectedDeduction && deductionAmount <= 0)
@@ -1889,14 +1955,20 @@ export function CommandEditor({
             {kind === "production" && (
               <>
                 {lineEditor(
-                  "Produk yang selesai dibuat",
+                  usesTargets
+                    ? "Target stok siap per produk"
+                    : "Produk yang selesai dibuat",
                   outputs,
                   setOutputs,
                   outputFields,
                 )}
+                {usesTargets && (
+                  <ProductionTargetPreview state={s} rows={targetRows} />
+                )}
                 <p className="inline-note">
-                  Jumlah ini menjadi stok produk siap kirim. Sisa bahan dicatat
-                  saat belanja berikutnya; biaya tidak dibagi ke tiap produk.
+                  {usesTargets
+                    ? "Catat retur layak terlebih dahulu. Produksi baru = target dikurangi retur dan stok siap lain yang masih layak. Angka produksi yang tersimpan adalah jumlah baru yang benar-benar perlu dibuat."
+                    : "Draf lama mencatat jumlah produksi baru, tanpa pengurangan stok otomatis."}
                 </p>
               </>
             )}
@@ -2039,6 +2111,39 @@ export function CommandEditor({
                             Retur sudah diperiksa dan layak dijual kembali
                           </span>
                         </label>
+                        {Number(v.returned ?? 0) > 0 && (
+                          <label className="form-field return-expiry">
+                            <span>Retur layak dipakai sampai</span>
+                            <input
+                              aria-label="Retur layak dipakai sampai"
+                              type="date"
+                              required
+                              min={String(values.date || today())}
+                              value={String(v.returnedExpiresOn ?? "")}
+                              onInvalid={(event) =>
+                                event.currentTarget.setCustomValidity(
+                                  "Pilih tanggal layak pakai retur terlebih dahulu.",
+                                )
+                              }
+                              onChange={(event) => {
+                                event.currentTarget.setCustomValidity("");
+                                setDispositions((current) => ({
+                                  ...current,
+                                  [l.id]: {
+                                    ...current[l.id],
+                                    returnedExpiresOn: event.target.value,
+                                  },
+                                }));
+                                setReview(false);
+                              }}
+                            />
+                            <small>
+                              Retur yang sudah dinyatakan layak langsung
+                              menambah stok siap pada tanggal pencatatan, hingga
+                              tanggal ini.
+                            </small>
+                          </label>
+                        )}
                       </fieldset>
                     );
                   })}

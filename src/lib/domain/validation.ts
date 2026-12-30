@@ -290,6 +290,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("production"),
+    targetStock: z.boolean().optional(),
     quantityOnly: z.boolean().optional(),
     planId: id.optional(),
     inputs: z
@@ -303,6 +304,7 @@ export const commandSchema = z.discriminatedUnion("type", [
           qty: quantity.min(1),
           cost: money.optional(),
           expiresOn: date,
+          expectedReady: quantity.optional(),
         }),
       )
       .min(1)
@@ -326,6 +328,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("reconcile"),
+    reuseReturns: z.boolean().optional(),
     receiptBasis: z.enum(["gross", "net"]).optional(),
     deduction: deduction.optional(),
     deliveryId: id,
@@ -339,6 +342,7 @@ export const commandSchema = z.discriminatedUnion("type", [
           damaged: quantity,
           remaining: quantity,
           saleable: z.boolean(),
+          returnedExpiresOn: date.optional(),
         }),
       )
       .min(1)

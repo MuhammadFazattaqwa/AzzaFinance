@@ -38,6 +38,8 @@ import { normalizedCatalogName } from "@/features/production/owner-catalog";
 import { countMaterialUse } from "@/features/materials/replenishment";
 import { canCorrectProductUnit } from "./product-units";
 import { readyStockIssues } from "./ready-stock";
+import { takeReadyStock, assertReturnStock } from "./product-stock";
+import { validateProductionTargets } from "@/features/production/targets";
 import { postOrder, cancelOrder } from "@/features/orders/posting";
 import { validateOrderFulfillment } from "@/features/orders/service";
 import { postHoliday, cancelHoliday } from "@/features/holidays/posting";
@@ -1047,6 +1049,21 @@ export function execute(
       break;
     }
     case "production": {
+      assert(
+        !c.targetStock || c.quantityOnly,
+        "Target stok hanya tersedia untuk produksi berdasarkan jumlah.",
+      );
+      const targets = c.targetStock
+        ? validateProductionTargets(s, c.outputs, c.date)
+        : undefined;
+      const actualOutputs = targets
+        ? c.outputs
+            .map((output, index) => ({
+              ...output,
+              qty: targets[index].producedQty,
+            }))
+            .filter((output) => output.qty > 0)
+        : c.outputs;
       if (c.quantityOnly)
         assert(
           c.inputs.length === 0 &&
@@ -1077,7 +1094,7 @@ export function execute(
         sum(c.outputs.map((o) => o.cost ?? 0)) === totalCost,
         "Total alokasi biaya produk harus sama dengan biaya batch.",
       );
-      const lotIds = c.outputs.map((o) => {
+      const lotIds = actualOutputs.map((o) => {
         assert(find(s.products, o.productId).active, "Produk tidak aktif.");
         assert(
           o.expiresOn >= c.date,
@@ -1112,6 +1129,7 @@ export function execute(
         );
       }
       s.batches.push({
+        ...(targets ? { targets } : {}),
         id: source,
         date: c.date,
         note: c.note,
@@ -1146,7 +1164,7 @@ export function execute(
       assert(!stockIssue, stockIssue?.message ?? "Periksa stok siap kirim.");
       const lines = c.lines.map((l) => {
         const lot = find(s.lots, l.lotId);
-        lot.ready -= l.qty;
+        takeReadyStock(lot, l.qty, c.date);
         return { ...l, id: uid(), sold: 0, returned: 0, damaged: 0 };
       });
       s.deliveries.push({
@@ -1188,9 +1206,14 @@ export function execute(
           "Retur harus dinyatakan layak jual sebelum masuk stok.",
         );
         assert(
-          l.returned === 0 || lot.expiresOn >= c.date,
+          l.returned === 0 || c.reuseReturns || lot.expiresOn >= c.date,
           "Retur sudah melewati masa layak jual; catat sebagai rusak.",
         );
+        if (l.returned > 0 && c.reuseReturns)
+          assert(
+            l.returnedExpiresOn && l.returnedExpiresOn >= c.date,
+            "Isi tanggal layak pakai retur, minimal tanggal retur diterima.",
+          );
         if (l.sold)
           s.sales.push({
             id: uid(),
@@ -1217,6 +1240,17 @@ export function execute(
             ...(lot.uncosted ? { uncosted: true } : {}),
           });
         lot.ready += l.returned;
+        if (l.returned > 0) {
+          lot.returnedStock ??= [];
+          lot.returnedStock.push({
+            id: uid(),
+            source,
+            date: c.date,
+            expiresOn: c.reuseReturns ? l.returnedExpiresOn! : lot.expiresOn,
+            receivedQty: l.returned,
+            qty: l.returned,
+          });
+        }
         dl.sold += l.sold;
         dl.returned += l.returned;
         dl.damaged += l.damaged;
@@ -1649,11 +1683,7 @@ export function execute(
       let total = 0;
       for (const l of c.lines) {
         const lot = find(s.lots, l.lotId);
-        assert(
-          lot.ready >= l.qty && lot.expiresOn >= c.date,
-          "Stok atau masa layak jual tidak memenuhi penjualan.",
-        );
-        lot.ready -= l.qty;
+        takeReadyStock(lot, l.qty, c.date);
         const amount = round(exact(l.qty).mul(l.price));
         total += amount;
         s.sales.push({
@@ -1708,6 +1738,7 @@ export function execute(
     draft.status = "posted";
     draft.postedSource = source;
   }
+  assertReturnStock(s.lots);
   recordMovements(previous, s, c, source);
   const productUnitCorrection =
     c.type === "product" &&

@@ -1,6 +1,7 @@
 import type { CustomerOrder, State } from "@/lib/domain/types";
 import { assert } from "@/lib/domain/errors";
 import { sum } from "@/lib/domain/finance";
+import { lotStock } from "@/lib/domain/product-stock";
 
 export function orderProgress(s: State, order: CustomerOrder) {
   const lines = order.lines.map((line) => {
@@ -130,9 +131,15 @@ export function prepareOrderFulfillment(
     let left = line.remaining;
     const result: { lotId: string; qty: number; price: number }[] = [];
     for (const lot of s.lots
-      .filter((l) => l.productId === line.productId && l.expiresOn >= date)
+      .filter(
+        (l) =>
+          l.productId === line.productId && lotStock(l, date).available > 0,
+      )
       .toSorted((a, b) => a.expiresOn.localeCompare(b.expiresOn))) {
-      const qty = Math.min(left, lot.ready - (used.get(lot.id) ?? 0));
+      const qty = Math.min(
+        left,
+        lotStock(lot, date).available - (used.get(lot.id) ?? 0),
+      );
       if (qty <= 0) continue;
       result.push({ lotId: lot.id, qty, price: line.price });
       used.set(lot.id, (used.get(lot.id) ?? 0) + qty);

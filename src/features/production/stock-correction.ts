@@ -11,7 +11,12 @@ export function productionStockCorrection(state: State, lotId: string) {
     batch?.date ??
     moves.find((move) => ["production", "opening"].includes(move.from))?.date;
   const latestMovement = moves.at(-1);
-  const minimum = Math.max(1, (lot?.qty ?? 0) - (lot?.ready ?? 0));
+  const minimum = Math.max(
+    1,
+    (lot?.qty ?? 0) -
+      (lot?.ready ?? 0) +
+      (lot?.returnedStock ?? []).reduce((n, r) => n + r.qty, 0),
+  );
   const used =
     state.deliveries.some((delivery) =>
       delivery.lines.some((line) => line.lotId === lotId),
