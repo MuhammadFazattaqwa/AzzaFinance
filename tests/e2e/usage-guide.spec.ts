@@ -82,7 +82,7 @@ for (const role of ["owner", "operator"] as const)
       page.getByRole("link", { name: "Buka Produksi", exact: true }),
     ).toBeVisible();
     await expect(page.locator("#produksi")).toContainText(
-      "Alokasi total biaya SKU",
+      "target 300 Tahu Bakso",
     );
     await page.locator("#kirim summary").click();
     await expect(
@@ -90,6 +90,9 @@ for (const role of ["owner", "operator"] as const)
     ).toHaveAttribute("href", "/distribution");
     await page.locator("#setoran summary").click();
     await expect(page.locator("#setoran")).toContainText("Rp7.800");
+    await expect(page.locator("#setoran")).toContainText(
+      "tanpa centang atau mengisi tanggal",
+    );
     await expect(
       page.getByRole("link", { name: "Buka Setoran & retur", exact: true }),
     ).toHaveAttribute("href", "/settlements");

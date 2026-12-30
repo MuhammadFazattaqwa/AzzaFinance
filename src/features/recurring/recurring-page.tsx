@@ -13,7 +13,8 @@ import { PaymentButton } from "./payment-dialog";
 import { debtBalance } from "@/lib/domain/finance";
 import { HolidayButton } from "@/features/holidays/holiday-editor";
 import { HolidayList } from "@/features/holidays/holiday-list";
-import { holidayOn, skippedOnHoliday } from "@/features/holidays/service";
+import { recurringPaymentState } from "./payment-state";
+import { holidayOn } from "@/features/holidays/service";
 
 export function RecurringPage({
   state: s,
@@ -163,6 +164,7 @@ export function RecurringPage({
                   </div>
                   <div className="commitment-list">
                     {rules.map((rule) => {
+                      const paymentState = recurringPaymentState(s, rule, date);
                       const due = budget.agenda
                         .filter(
                           (a) =>
@@ -205,18 +207,22 @@ export function RecurringPage({
                             <strong>
                               {rupiah(
                                 due?.remaining ??
-                                  (skippedOnHoliday(s, rule.id, date)
-                                    ? 0
-                                    : rule.amount),
+                                  paymentState.row?.amount ??
+                                  rule.amount,
                               )}
                             </strong>
                             <small>
                               {due
                                 ? `Untuk ${dateLabel(due.date)}`
-                                : skippedOnHoliday(s, rule.id, date)
-                                  ? "Ditiadakan · libur"
-                                  : "Sesuai jadwal"}
+                                : `Tinjauan ${dateLabel(date)}`}
                             </small>
+                            {paymentState.row &&
+                              paymentState.row.paid > 0 &&
+                              paymentState.row.remaining > 0 && (
+                                <small>
+                                  Sudah dibayar {rupiah(paymentState.row.paid)}
+                                </small>
+                              )}
                           </div>
                           <div className="commitment-actions">
                             {attendanceUnknown ? (
@@ -227,15 +233,33 @@ export function RecurringPage({
                                 label="Kehadiran"
                                 variant="secondary"
                               />
-                            ) : (
+                            ) : due && due.date <= today() ? (
                               <PaymentButton
                                 state={s}
                                 ruleId={rule.id}
                                 amount={due?.remaining}
                                 chargeDate={due?.date}
                                 disabled={!due || due.date > today()}
+                                label={
+                                  due.date < date ? "Bayar tunggakan" : "Bayar"
+                                }
                               />
+                            ) : (
+                              <StatusBadge tone={paymentState.tone}>
+                                {paymentState.label}
+                              </StatusBadge>
                             )}
+                            {due && paymentState.label === "Terbayar" && (
+                              <StatusBadge tone="success">
+                                Terbayar · {dateLabel(date)}
+                              </StatusBadge>
+                            )}
+                            {due &&
+                              paymentState.label === "Terbayar sebagian" && (
+                                <StatusBadge tone="warning">
+                                  Terbayar sebagian
+                                </StatusBadge>
+                              )}
                             <ActionMenu label={`Pengaturan ${rule.name}`}>
                               <CommandButton
                                 kind="recurringRule"

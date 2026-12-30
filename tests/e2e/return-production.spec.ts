@@ -168,19 +168,20 @@ async function recordReturns(page: Page) {
     await item
       .getByRole("checkbox", { name: /Laporan barang lengkap/ })
       .check();
-    await item
-      .getByRole("checkbox", {
+    await expect(
+      item.getByLabel("Retur layak dipakai sampai", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      item.getByRole("checkbox", {
         name: "Retur sudah diperiksa dan layak dijual kembali",
         exact: true,
-      })
-      .check();
-    await item
-      .getByLabel("Retur layak dipakai sampai", { exact: true })
-      .fill(addDays(today(), 2));
+      }),
+    ).toHaveCount(0);
+    await expect(item).toContainText("retur otomatis menjadi stok siap");
   }
   await save(page);
 }
-test("clearing a return quantity removes its hidden empty date from the saved report", async ({
+test("clearing a return quantity does not create returned stock or require any deadline", async ({
   page,
 }) => {
   const f = await mount(page),
@@ -192,9 +193,6 @@ test("clearing a return quantity removes its hidden empty date from the saved re
       .filter({ hasText: "Tahu Cabai" });
   await bakso.getByLabel("Retur layak", { exact: true }).fill("4");
   await bakso.getByRole("checkbox", { name: /Laporan barang lengkap/ }).check();
-  await bakso
-    .getByLabel("Retur layak dipakai sampai", { exact: true })
-    .fill("");
   await bakso.getByLabel("Retur layak", { exact: true }).fill("0");
   await cabai.getByRole("checkbox", { name: /Laporan barang lengkap/ }).check();
   await expect(
@@ -206,7 +204,7 @@ test("clearing a return quantity removes its hidden empty date from the saved re
   expect(f.state.lots[0].ready).toBe(0);
 });
 for (const width of [1280, 390])
-  test(`next-day inspected returns reduce production targets for every variant at ${width}px`, async ({
+  test(`automatic next-day returns reduce production targets for every variant at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -234,6 +232,13 @@ for (const width of [1280, 390])
     const preview = page.getByRole("region", { name: "Perhitungan produksi" });
     await expect(preview.locator("article").nth(0)).toContainText("296");
     await expect(preview.locator("article").nth(1)).toContainText("78");
+    await expect(preview.locator("article").nth(0)).toContainText(
+      "4 retur + 0 stok lain + 296 produksi baru = 300 stok siap.",
+    );
+    await expect(
+      page.getByLabel("Target stok siap (unit jual)", { exact: true }).nth(0),
+    ).toHaveValue("300");
+    expect(f.state.reconciliations[0].returnPolicy).toBe("next_day");
     await save(page);
     expect(f.state.lots.slice(2).map((l) => l.qty)).toEqual([296, 78]);
     expect(productStock(f.state, f.b, today()).available).toBe(300);

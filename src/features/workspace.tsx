@@ -62,6 +62,10 @@ import { recurringBudget } from "./recurring/schedule";
 import { receiptDeductionCorrectionInput } from "./settlements/outlet-deduction";
 import { z } from "zod";
 import { productStock, lotStock } from "@/lib/domain/product-stock";
+import {
+  deliveryEditInput,
+  deliveryEditability,
+} from "./distribution/correction";
 import { ProductionTargetPreview } from "./production/target-preview";
 import {
   OrdersPage,
@@ -584,6 +588,12 @@ export function Workspace({
               ))}
             </div>
           </div>
+          {role === "owner" && !s.deliveryEditing && (
+            <div className="alert alert-info">
+              Fitur ubah pengiriman memerlukan pembaruan database migrasi 9.
+              Riwayat pengiriman tetap tersimpan.
+            </div>
+          )}
           {table(
             path === "settlements"
               ? "Pengiriman untuk rekonsiliasi"
@@ -632,6 +642,15 @@ export function Workspace({
                     {deliveryStatus(d)}
                   </StatusBadge>,
                   <div key="a" className="row-actions">
+                    {role === "owner" &&
+                      s.deliveryEditing &&
+                      deliveryEditability(s, d.id).eligible &&
+                      btn(
+                        "deliveryCorrection",
+                        "Ubah pengiriman",
+                        deliveryEditInput(s, d.id)!,
+                        "ghost",
+                      )}
                     {d.lines.some((l) => remainingQty(l) > 0)
                       ? btn(
                           "reconcile",
@@ -1317,6 +1336,7 @@ export function actionLabel(action: string) {
         production: "Produksi",
         material_use: "Pemakaian sejak pengecekan",
         delivery: "Pengiriman",
+        deliveryCorrection: "Koreksi pengiriman",
         reconcile: "Rekonsiliasi",
         receipt: "Setoran",
         allocate: "Alokasi setoran",
@@ -1944,6 +1964,15 @@ function RecordDetail({
               : "Rincian dan riwayat transaksi."
         }
       >
+        {delivery &&
+          role === "owner" &&
+          s.deliveryEditing &&
+          deliveryEditability(s, id).eligible &&
+          btn(
+            "deliveryCorrection",
+            "Ubah pengiriman",
+            deliveryEditInput(s, id)!,
+          )}
         {outlet
           ? btn("receipt", "Catat setoran", { outletId: outlet.id })
           : debt &&
@@ -1963,6 +1992,58 @@ function RecordDetail({
                   )
                 : null}
       </PageHeader>
+      {delivery && role === "owner" && !deliveryEditability(s, id).eligible && (
+        <p className="inline-note">{deliveryEditability(s, id).reason}</p>
+      )}
+      {op?.deliveryCorrection && (
+        <section className="panel detail-panel">
+          <h2>Koreksi pengiriman</h2>
+          <p>
+            Pengiriman {dateLabel(op.deliveryCorrection.before.date)} ·{" "}
+            {ref(s, op.deliveryCorrection.before.outletId)}.
+          </p>
+          <Link
+            className="text-link"
+            href={`/distribution/${op.deliveryCorrection.deliveryId}`}
+          >
+            Lihat pengiriman terbaru
+          </Link>
+          {(["before", "after"] as const).map((version) => (
+            <DataTable
+              key={version}
+              title={
+                version === "before" ? "Sebelum koreksi" : "Setelah koreksi"
+              }
+              path={`/records/${id}`}
+              searchable={false}
+              columns={["Produk / lot", "Jumlah", "Harga per unit"]}
+              rows={op.deliveryCorrection![version].lines.map((l) => ({
+                id: l.id,
+                cells: [
+                  `${ref(s, s.lots.find((x) => x.id === l.lotId)?.productId ?? "")} · ${l.lotId.slice(0, 8)}`,
+                  l.qty,
+                  money(l.price),
+                ],
+              }))}
+            />
+          ))}
+        </section>
+      )}
+      {delivery &&
+        s.operations.some((o) => o.deliveryCorrection?.deliveryId === id) && (
+          <section className="panel detail-panel">
+            <h2>Riwayat koreksi pengiriman</h2>
+            {s.operations
+              .filter((o) => o.deliveryCorrection?.deliveryId === id)
+              .map((o) => (
+                <p key={o.id}>
+                  <Link className="text-link" href={`/records/${o.id}`}>
+                    {dateLabel(o.date)} · Lihat sebelum dan sesudah koreksi
+                  </Link>
+                </p>
+              ))}
+          </section>
+        )}
       {purchase && (
         <section className="panel detail-panel">
           <h2>Belanja {dateLabel(purchase.date)}</h2>

@@ -264,15 +264,12 @@ export function UsageGuide({ role }: { role: Role }) {
                   . Setelah retur/rusak diisi, sistem menghitung jumlah terjual.
                 </li>
                 <li>
-                  Untuk retur layak, periksa kondisi barang dan centang{" "}
-                  <strong>
-                    Retur sudah diperiksa dan layak dijual kembali
-                  </strong>
-                  . Isi <strong>Retur layak dipakai sampai</strong> sesuai hasil
-                  pemeriksaan. Retur langsung menambah stok siap pada tanggal
-                  pencatatan dan bisa dipakai sampai tanggal itu, termasuk retur
-                  keesokan hari dari pengiriman sebelumnya. Barang rusak tidak
-                  masuk stok siap.
+                  Isi <strong>Retur layak</strong> untuk barang yang akan dijual
+                  kembali besok. Retur otomatis menjadi stok siap untuk hari
+                  setelah tanggal penjualan, tanpa centang atau mengisi tanggal
+                  lagi. Jika penjualan kemarin baru dicatat hari ini, retur
+                  langsung tersedia hari ini. Barang tidak layak diisi sebagai
+                  <strong> Rusak / hilang</strong> dan tidak masuk stok siap.
                 </li>
                 <li>
                   Isi <strong>Setoran diterima</strong> sebesar uang yang

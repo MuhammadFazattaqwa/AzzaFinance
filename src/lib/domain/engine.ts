@@ -40,10 +40,12 @@ import { canCorrectProductUnit } from "./product-units";
 import { readyStockIssues } from "./ready-stock";
 import { takeReadyStock, assertReturnStock } from "./product-stock";
 import { validateProductionTargets } from "@/features/production/targets";
+import { correctDelivery } from "@/features/distribution/posting";
 import { postOrder, cancelOrder } from "@/features/orders/posting";
 import { validateOrderFulfillment } from "@/features/orders/service";
 import { postHoliday, cancelHoliday } from "@/features/holidays/posting";
 import { skippedOnHoliday } from "@/features/holidays/service";
+import { nextDayReturnDate } from "@/features/settlements/return-policy";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
   settlementCash,
@@ -57,6 +59,7 @@ function find<T extends { id: string }>(items: T[], id: string) {
   return item;
 }
 const ownerTypes = new Set([
+  "deliveryCorrection",
   "holiday",
   "holidayCancel",
   "account",
@@ -271,6 +274,13 @@ export function execute(
     checkDate(s, c.date);
   const reason = "reason" in c ? c.reason : "note" in c ? c.note : "";
   switch (c.type) {
+    case "deliveryCorrection":
+      assert(
+        previous.deliveryEditing,
+        "Pembaruan database diperlukan untuk mengubah pengiriman. Jalankan migrasi 9.",
+      );
+      correctDelivery(s, c);
+      break;
     case "order":
       postOrder(s, c, source);
       break;
@@ -1164,8 +1174,15 @@ export function execute(
       assert(!stockIssue, stockIssue?.message ?? "Periksa stok siap kirim.");
       const lines = c.lines.map((l) => {
         const lot = find(s.lots, l.lotId);
-        takeReadyStock(lot, l.qty, c.date);
-        return { ...l, id: uid(), sold: 0, returned: 0, damaged: 0 };
+        const stockTaken = takeReadyStock(lot, l.qty, c.date);
+        return {
+          ...l,
+          stockTaken,
+          id: uid(),
+          sold: 0,
+          returned: 0,
+          damaged: 0,
+        };
       });
       s.deliveries.push({
         ...(c.orderId ? { orderId: c.orderId } : {}),
@@ -1179,6 +1196,14 @@ export function execute(
     }
     case "reconcile": {
       const d = find(s.deliveries, c.deliveryId);
+      const nextDayReturns = c.returnPolicy === "next_day";
+      const returnDate = nextDayReturnDate(c.salesDate, c.date);
+      assert(
+        c.lines.every((line) =>
+          d.lines.some((current) => current.id === line.lineId),
+        ),
+        "Pengiriman sudah diubah. Muat ulang sebelum melanjutkan rekonsiliasi.",
+      );
       checkDate(s, c.salesDate);
       checkDate(s, c.receiptDate);
       assert(
@@ -1201,15 +1226,22 @@ export function execute(
           l.sold + l.returned + l.damaged + l.remaining === remainingQty(dl),
           `Jumlah barang harus sama dengan sisa ${remainingQty(dl)} unit.`,
         );
+        if (nextDayReturns) {
+          l.saleable = true;
+          l.returnedExpiresOn = l.returned > 0 ? returnDate : undefined;
+        }
         assert(
           l.returned === 0 || l.saleable,
           "Retur harus dinyatakan layak jual sebelum masuk stok.",
         );
         assert(
-          l.returned === 0 || c.reuseReturns || lot.expiresOn >= c.date,
+          l.returned === 0 ||
+            nextDayReturns ||
+            c.reuseReturns ||
+            lot.expiresOn >= c.date,
           "Retur sudah melewati masa layak jual; catat sebagai rusak.",
         );
-        if (l.returned > 0 && c.reuseReturns)
+        if (l.returned > 0 && c.reuseReturns && !nextDayReturns)
           assert(
             l.returnedExpiresOn && l.returnedExpiresOn >= c.date,
             "Isi tanggal layak pakai retur, minimal tanggal retur diterima.",
@@ -1245,8 +1277,12 @@ export function execute(
           lot.returnedStock.push({
             id: uid(),
             source,
-            date: c.date,
-            expiresOn: c.reuseReturns ? l.returnedExpiresOn! : lot.expiresOn,
+            date: nextDayReturns ? returnDate : c.date,
+            expiresOn: nextDayReturns
+              ? returnDate
+              : c.reuseReturns
+                ? l.returnedExpiresOn!
+                : lot.expiresOn,
             receivedQty: l.returned,
             qty: l.returned,
           });
@@ -1257,6 +1293,7 @@ export function execute(
       }
       s.reconciliations.push({
         id: source,
+        ...(nextDayReturns ? { returnPolicy: "next_day" as const } : {}),
         deliveryId: d.id,
         date: c.date,
         salesDate: c.salesDate,
@@ -1763,6 +1800,15 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...(c.type === "deliveryCorrection"
+      ? {
+          deliveryCorrection: {
+            deliveryId: c.deliveryId,
+            before: structuredClone(find(previous.deliveries, c.deliveryId)),
+            after: structuredClone(find(s.deliveries, c.deliveryId)),
+          },
+        }
+      : {}),
     ...(c.type === "recurringPay" && c.fromReceiptId
       ? {
           receiptDeductionCorrection: {
@@ -2028,6 +2074,34 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
         round(exact(lot.totalCost).mul(l.qty).div(lot.qty)),
       );
     }
+  if (c.type === "deliveryCorrection") {
+    const old = find(before.deliveries, c.deliveryId),
+      next = find(s.deliveries, c.deliveryId);
+    for (const line of old.lines) {
+      const lot = find(s.lots, line.lotId);
+      move(
+        "product",
+        lot.productId,
+        lot.id,
+        `outlet:${old.outletId}`,
+        "warehouse",
+        line.qty,
+        round(exact(lot.totalCost).mul(line.qty).div(lot.qty)),
+      );
+    }
+    for (const line of next.lines) {
+      const lot = find(s.lots, line.lotId);
+      move(
+        "product",
+        lot.productId,
+        lot.id,
+        "warehouse",
+        `outlet:${next.outletId}`,
+        line.qty,
+        round(exact(lot.totalCost).mul(line.qty).div(lot.qty)),
+      );
+    }
+  }
   if (c.type === "reconcile") {
     const d = find(s.deliveries, c.deliveryId);
     for (const l of c.lines) {

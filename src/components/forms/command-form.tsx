@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -16,12 +16,14 @@ import { Button } from "@/components/ui/button";
 import { useActionMenuFocus } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
+import { nextDayReturnDate } from "@/features/settlements/return-policy";
 import { remainingQty, sum } from "@/lib/domain/finance";
 import { completeReport } from "@/features/settlements/complete-report";
 import { PaymentButton } from "@/features/recurring/payment-dialog";
 import { RuleButton } from "@/features/recurring/rule-dialog";
 import { openingMaterialCorrection } from "@/features/materials/opening-correction";
 import { readyStockIssues } from "@/lib/domain/ready-stock";
+import { stockForDeliveryEdit } from "@/features/distribution/correction";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
   suggestedOutletDeduction,
@@ -394,13 +396,23 @@ export function formConfig(
     },
     production: {
       title: "Catat hasil produksi",
-      hint: "Catat jumlah produk yang selesai dibuat dan siap dikirim. Sisa bahan diperiksa saat pembelian berikutnya.",
+      hint: "Isi target total stok siap per produk. Angka isian tetap; sistem menampilkan berapa dari retur, stok lain, dan produksi baru yang perlu dibuat.",
       fields: [date, note],
     },
     delivery: {
       title: "Buat pengiriman",
       hint: "Konsinyasi memindahkan lokasi stok. Pengiriman belum mengakui penjualan atau kas.",
       fields: [date, sel("outletId", "Lapak tujuan", outlets), note],
+    },
+    deliveryCorrection: {
+      title: "Ubah pengiriman",
+      hint: "Perbaiki barang, jumlah, atau harga. Stok dari isian lama dikembalikan lalu disesuaikan dengan isian baru. Tanggal dan lapak tetap; riwayat koreksi disimpan.",
+      fields: [
+        { ...date, label: "Tanggal pengiriman" },
+        sel("outletId", "Lapak tujuan", outlets),
+        note,
+        t("reason", "Alasan koreksi"),
+      ],
     },
     reconcile: {
       title: "Rekonsiliasi & setoran",
@@ -945,18 +957,27 @@ export function CommandEditor({
     });
     setReview(false);
   }
-  const lotOptions = s.lots
+  const stockState = useMemo(
+    () =>
+      kind === "deliveryCorrection"
+        ? stockForDeliveryEdit(s, String(initial.deliveryId))
+        : s,
+    [kind, s, initial.deliveryId],
+  );
+  const lotOptions = stockState.lots
     .filter((l) => lotStock(l, String(values.date || today())).available > 0)
     .map((l) => ({
       value: l.id,
       label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${lotStock(l, String(values.date || today())).available} ${s.products.find((p) => p.id === l.productId)?.unit} siap`,
     }));
-  const needsStock = kind === "delivery" || kind === "directSale";
+  const needsStock = ["delivery", "deliveryCorrection", "directSale"].includes(
+    kind,
+  );
   const stockUnavailable = needsStock && lotOptions.length === 0;
   const materialsUnavailable = kind === "purchase" && s.materials.length === 0;
   const stockIssues = needsStock
     ? readyStockIssues(
-        s,
+        stockState,
         lines
           .filter(
             (line) => line.lotId && line.qty !== undefined && line.qty !== "",
@@ -995,7 +1016,10 @@ export function CommandEditor({
         {f.type === "select" ? (
           <select
             id={inputId}
-            disabled={Boolean(selectedOrder) && f.key === "outletId"}
+            disabled={
+              (Boolean(selectedOrder) || kind === "deliveryCorrection") &&
+              f.key === "outletId"
+            }
             aria-label={f.label}
             value={String(value ?? "")}
             required={!f.optional}
@@ -1033,7 +1057,9 @@ export function CommandEditor({
           <input
             id={inputId}
             readOnly={
-              Boolean(selectedOrder) && ["customer", "price"].includes(f.key)
+              (Boolean(selectedOrder) &&
+                ["customer", "price"].includes(f.key)) ||
+              (kind === "deliveryCorrection" && f.key === "date")
             }
             aria-label={f.label}
             type={f.type ?? "text"}
@@ -1147,7 +1173,10 @@ export function CommandEditor({
                                           (line) =>
                                             line.productId === product.id,
                                         )?.price ??
-                                        (kind === "delivery"
+                                        ([
+                                          "delivery",
+                                          "deliveryCorrection",
+                                        ].includes(kind)
                                           ? (outlet?.prices[product.id] ??
                                             product.price)
                                           : product.price),
@@ -1327,8 +1356,8 @@ export function CommandEditor({
           ).available,
         }));
     }
-    if (kind === "delivery" || kind === "directSale")
-      c.lines = asLines(lines, stockFields);
+    if (needsStock) c.lines = asLines(lines, stockFields);
+    if (kind === "deliveryCorrection") c.date = today();
     if (kind === "delivery" || kind === "directSale") {
       if (orderId) c.orderId = orderId;
       else delete c.orderId;
@@ -1342,7 +1371,8 @@ export function CommandEditor({
       else delete c.outletId;
     }
     if (kind === "reconcile") {
-      c.reuseReturns = true;
+      c.returnPolicy = "next_day";
+      delete c.reuseReturns;
       c.lines = delivery?.lines
         .filter((l) => remainingQty(l) > 0)
         .map((l) => ({
@@ -1351,15 +1381,9 @@ export function CommandEditor({
           returned: 0,
           damaged: 0,
           remaining: remainingQty(l),
-          saleable: false,
           ...dispositions[l.id],
-          ...(Number(dispositions[l.id]?.returned) > 0
-            ? {
-                returnedExpiresOn: String(
-                  dispositions[l.id]?.returnedExpiresOn ?? "",
-                ),
-              }
-            : { returnedExpiresOn: undefined }),
+          saleable: true,
+          returnedExpiresOn: undefined,
         }));
     }
     if (kind === "rules")
@@ -1470,17 +1494,19 @@ export function CommandEditor({
         return;
       }
       setSuccess(
-        kind === "correctReceiptDeduction"
-          ? "Potongan tersimpan. Kas diterima sudah dikoreksi tanpa menghapus setoran asal; tanggungan terkait juga diperbarui."
-          : kind === "correctProductionStock"
-            ? "Jumlah hasil produksi dan stok siap sudah diperbarui. Pengiriman, setoran dan catatan awal tetap tersimpan."
-            : kind === "correctOpeningMaterial"
-              ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
-              : kind === "recoverOpeningMaterial"
-                ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
-                : kind === "templateMaterials"
-                  ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
-                  : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+        kind === "deliveryCorrection"
+          ? "Pengiriman dan stok siap sudah diperbarui. Rincian sebelum dan sesudah koreksi tersimpan dalam riwayat."
+          : kind === "correctReceiptDeduction"
+            ? "Potongan tersimpan. Kas diterima sudah dikoreksi tanpa menghapus setoran asal; tanggungan terkait juga diperbarui."
+            : kind === "correctProductionStock"
+              ? "Jumlah hasil produksi dan stok siap sudah diperbarui. Pengiriman, setoran dan catatan awal tetap tersimpan."
+              : kind === "correctOpeningMaterial"
+                ? "Koreksi tersimpan. Saldo stok bahan sudah diperbarui; catatan awal tetap ada dalam riwayat."
+                : kind === "recoverOpeningMaterial"
+                  ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
+                  : kind === "templateMaterials"
+                    ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
+                    : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
       );
     } catch {
       setError(
@@ -2092,57 +2118,18 @@ export function CommandEditor({
                           Jumlah {total} / {left} · Selisih {total - left}{" "}
                           {p?.unit}
                         </p>
-                        <label className="checkbox-field">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(v.saleable)}
-                            onChange={(e) => {
-                              setDispositions((d) => ({
-                                ...d,
-                                [l.id]: {
-                                  ...d[l.id],
-                                  saleable: e.target.checked,
-                                },
-                              }));
-                              setReview(false);
-                            }}
-                          />
-                          <span>
-                            Retur sudah diperiksa dan layak dijual kembali
-                          </span>
-                        </label>
                         {Number(v.returned ?? 0) > 0 && (
-                          <label className="form-field return-expiry">
-                            <span>Retur layak dipakai sampai</span>
-                            <input
-                              aria-label="Retur layak dipakai sampai"
-                              type="date"
-                              required
-                              min={String(values.date || today())}
-                              value={String(v.returnedExpiresOn ?? "")}
-                              onInvalid={(event) =>
-                                event.currentTarget.setCustomValidity(
-                                  "Pilih tanggal layak pakai retur terlebih dahulu.",
-                                )
-                              }
-                              onChange={(event) => {
-                                event.currentTarget.setCustomValidity("");
-                                setDispositions((current) => ({
-                                  ...current,
-                                  [l.id]: {
-                                    ...current[l.id],
-                                    returnedExpiresOn: event.target.value,
-                                  },
-                                }));
-                                setReview(false);
-                              }}
-                            />
-                            <small>
-                              Retur yang sudah dinyatakan layak langsung
-                              menambah stok siap pada tanggal pencatatan, hingga
-                              tanggal ini.
-                            </small>
-                          </label>
+                          <p className="inline-note">
+                            {number(Number(v.returned))} {p?.unit} retur
+                            otomatis menjadi stok siap untuk{" "}
+                            {dateLabel(
+                              nextDayReturnDate(
+                                String(values.salesDate || delivery.date),
+                                String(values.date || today()),
+                              ),
+                            )}
+                            . Barang yang tidak layak dicatat sebagai rusak.
+                          </p>
                         )}
                       </fieldset>
                     );

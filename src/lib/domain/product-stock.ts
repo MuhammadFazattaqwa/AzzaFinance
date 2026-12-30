@@ -23,6 +23,7 @@ export function productStock(s: State, productId: string, date: string) {
   return { returned, other, available: returned + other };
 }
 export function takeReadyStock(lot: Lot, qty: number, date: string) {
+  const taken: { returnedId: string; qty: number }[] = [];
   assert(
     qty <= lotStock(lot, date).available,
     "Stok layak jual tidak mencukupi pada tanggal ini.",
@@ -40,12 +41,16 @@ export function takeReadyStock(lot: Lot, qty: number, date: string) {
     a.expiresOn.localeCompare(b.expiresOn),
   )) {
     const used = Math.min(left, part.returned ? part.returned.qty : other);
-    if (part.returned) part.returned.qty -= used;
+    if (part.returned) {
+      part.returned.qty -= used;
+      if (used > 0) taken.push({ returnedId: part.returned.id, qty: used });
+    }
     left -= used;
     if (left === 0) break;
   }
   assert(left === 0, "Pembagian stok siap tidak seimbang.");
   lot.ready -= qty;
+  return taken;
 }
 export function assertReturnStock(lots: Lot[]) {
   for (const lot of lots) {

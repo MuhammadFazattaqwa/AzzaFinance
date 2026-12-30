@@ -12,6 +12,7 @@ import {
 } from "@/features/recurring/schedule";
 import { report } from "@/features/reporting/service";
 import { dailyBook } from "@/features/reporting/daily-book-service";
+import { recurringPaymentState } from "@/features/recurring/payment-state";
 const start = addDays(today(), -2),
   next = addDays(start, 1);
 function fixture() {
@@ -89,6 +90,60 @@ function fixture() {
   };
 }
 describe("Owner's fixed recurring commitments", () => {
+  it("labels full and partial payments by charge date without treating tomorrow as paid", () => {
+    const f = fixture(),
+      r = f.rule("arisan");
+    expect(recurringPaymentState(f.state, r, start).label).toBe(
+      "Belum dibayar",
+    );
+    f.pay("arisan", 40000);
+    expect(recurringPaymentState(f.state, r, start)).toMatchObject({
+      label: "Terbayar sebagian",
+      row: { paid: 40000, remaining: 70000 },
+    });
+    f.pay("arisan", 70000);
+    expect(recurringPaymentState(f.state, r, start)).toMatchObject({
+      label: "Terbayar",
+      tone: "success",
+      row: { paid: 110000, remaining: 0 },
+    });
+    expect(recurringPaymentState(f.state, r, next).label).toBe("Belum dibayar");
+    expect(recurringPaymentState(f.state, r, addDays(today(), 1)).label).toBe(
+      "Belum jatuh tempo",
+    );
+  });
+  it("distinguishes absence, missing attendance, holiday and incomplete schedules from paid", () => {
+    const f = fixture(),
+      emy = f.rule("emy");
+    expect(recurringPaymentState(f.state, emy, start).label).toBe(
+      "Kehadiran belum diisi",
+    );
+    f.post({ type: "attendance", ruleId: emy.id, status: "absent" });
+    expect(recurringPaymentState(f.state, emy, start)).toMatchObject({
+      label: "Tidak masuk",
+      row: { amount: 0, paid: 0 },
+    });
+    f.post({
+      type: "holiday",
+      from: start,
+      to: start,
+      reason: "Libur uji",
+      skippedRuleIds: [f.rule("belanja").id],
+    });
+    expect(recurringPaymentState(f.state, f.rule("belanja"), start).label).toBe(
+      "Libur",
+    );
+    expect(recurringPaymentState(f.state, f.rule("arisan"), start).label).toBe(
+      "Belum dibayar",
+    );
+    expect(
+      recurringPaymentState(
+        f.state,
+        { ...f.rule("arisan"), frequency: "fortnightly", anchorDate: "" },
+        start,
+      ).label,
+    ).toBe("Jadwal belum lengkap");
+  });
   it("one recurring payment updates cash and unknown debt history once, including retries", () => {
     const f = fixture(),
       rule = f.rule("motor"),

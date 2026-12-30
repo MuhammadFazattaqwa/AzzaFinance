@@ -93,6 +93,7 @@ export type Delivery = Entity & {
   outletId: string;
   note: string;
   lines: {
+    stockTaken?: { returnedId: string; qty: number }[];
     id: string;
     lotId: string;
     qty: number;
@@ -103,6 +104,7 @@ export type Delivery = Entity & {
   }[];
 };
 export type Reconciliation = Entity & {
+  returnPolicy?: "next_day";
   deliveryId: string;
   date: string;
   salesDate: string;
@@ -212,6 +214,11 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  deliveryCorrection?: {
+    deliveryId: string;
+    before: Delivery;
+    after: Delivery;
+  };
   receiptDeductionCorrection?: {
     receiptId: string;
     amount: number;
@@ -374,6 +381,7 @@ export type OffsetAllocation = Entity & {
   amount: number;
 };
 export type State = {
+  deliveryEditing?: boolean;
   orders: CustomerOrder[];
   holidays: BusinessHoliday[];
   businessId: string;
@@ -496,6 +504,7 @@ export function emptyState(businessId: string): State {
   return {
     ...data,
     businessId,
+    deliveryEditing: true,
     businessName: "Azza Snack",
     revision: 0,
     directSales: true,

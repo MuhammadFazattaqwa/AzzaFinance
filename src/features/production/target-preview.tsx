@@ -33,7 +33,16 @@ export function ProductionTargetPreview({
               <dt>Produksi baru</dt>
               <dd>{number(row.producedQty)}</dd>
             </div>
+            <div>
+              <dt>Stok siap setelah produksi</dt>
+              <dd>{number(row.stockBefore + row.producedQty)}</dd>
+            </div>
           </dl>
+          <p>
+            {number(row.returnedQty)} retur + {number(row.otherReadyQty)} stok
+            lain + {number(row.producedQty)} produksi baru ={" "}
+            {number(row.stockBefore + row.producedQty)} stok siap.
+          </p>
           {row.stockBefore > row.targetQty && (
             <p className="text-danger">
               Stok siap sudah melebihi target. Tidak ada barang yang dihapus

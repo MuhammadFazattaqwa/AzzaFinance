@@ -7,7 +7,7 @@ Aplikasi operasional Azza Snack: produksi, distribusi, setoran/retur, kas, tabun
 Gunakan Node.js 24 atau lebih baru. Pada PowerShell gunakan `npm.cmd`.
 
 1. Isi [`.env.local`](.env.local) memakai [template](.env.example). File ini diabaikan Git. Aplikasi hanya menggunakan Supabase.
-2. Ikuti [panduan setup AzzaFinance](docs/SUPABASE_SETUP.md) untuk delapan migrasi, akun pemilik dan konfigurasi autentikasi.
+2. Ikuti [panduan setup AzzaFinance](docs/SUPABASE_SETUP.md) untuk sembilan migrasi, akun pemilik dan konfigurasi autentikasi.
 3. Jalankan:
 
 ```powershell
@@ -23,7 +23,7 @@ Buka http://127.0.0.1:3000. `db:bootstrap` membuat usaha kosong untuk UUID pemil
 
 ## Database
 
-[supabase/migrations](supabase/migrations) adalah sumber migrasi. Untuk **proyek yang masih kosong**, [supabase/setup.sql](supabase/setup.sql) menggabungkan kedelapan migrasi dalam satu transaksi untuk SQL Editor. Jangan jalankan bundle ini pada database yang sudah berisi tabel aplikasi. Perbarui bundle setelah perubahan migrasi dengan `npm.cmd run db:sql`.
+[supabase/migrations](supabase/migrations) adalah sumber migrasi. Untuk **proyek yang masih kosong**, [supabase/setup.sql](supabase/setup.sql) menggabungkan kesembilan migrasi dalam satu transaksi untuk SQL Editor. Jangan jalankan bundle ini pada database yang sudah berisi tabel aplikasi. Perbarui bundle setelah perubahan migrasi dengan `npm.cmd run db:sql`.
 
 Key server menggunakan `SUPABASE_SECRET_KEY`; `SUPABASE_SERVICE_ROLE_KEY` didukung untuk proyek lama. Keduanya tidak boleh memakai awalan `NEXT_PUBLIC_`. Mutasi melewati autentikasi, keanggotaan usaha, validasi domain, pemeriksaan revisi, dan RPC atomik. Saldo kas, stok, harga historis dan transaksi terposting memiliki pengaman database. Tidak ada login pintasan, SQLite atau seed transaksi fiktif.
 
@@ -33,10 +33,14 @@ Migrasi kedelapan menambahkan pesanan tambahan dan hari libur. Untuk database ya
 
 ## Alur kerja
 
+Pemilik dapat **Ubah pengiriman** untuk memperbaiki barang, jumlah, harga, atau catatan sebelum pengiriman direkonsiliasi. Stok isian lama dikembalikan lalu isian baru diambil secara atomik; tanggal dan lapak tetap. Riwayat menyimpan rincian sebelum/sesudah, alasan, dan pergerakan penyesuaian. Setelah ada rekonsiliasi, perubahan diblokir agar penjualan, retur, dan setoran tetap konsisten. Database lama perlu [migrasi 9](supabase/migrations/202612310009_delivery_corrections.sql) sekali untuk penyimpanan koreksi. Pengiriman retur lama tanpa rincian pemakaian yang memadai harus diperiksa sebelum koreksi.
+
+Tanggungan yang dibayar penuh menampilkan **Terbayar** untuk tanggal tinjauan, pembayaran sebagian menampilkan **Terbayar sebagian**, dan tunggakan sebelumnya tetap dapat dibayar melalui **Bayar tunggakan**. Libur, tidak masuk, dan belum jatuh tempo memiliki keterangan sendiri; pembayaran per tanggal tidak berarti seluruh utang lunas.
+
 Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo, belanja bahan per tanggal, hasil produksi dan stok produk jadi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
 
 - Bahan → pilih tanggal → jumlah dan biaya pembelian aktual → Cek ulang → Simpan. Tidak ada sisa atau akumulasi persediaan bahan antarhari; template langsung mengisi rencana belanja.
-- Retur layak → periksa kondisi dan isi tanggal layak dipakai → langsung masuk stok siap. Produksi → target stok siap per produk → sistem menghitung jumlah baru setelah dikurangi retur dan stok layak lain. Contoh target 300 − retur 4 = produksi baru 296, stok siap total 300. Tidak perlu mengisi pemakaian bahan atau membagi biaya per produk.
+- Retur layak → isi jumlah saja → otomatis menjadi stok siap untuk hari setelah tanggal penjualan. Jika laporan kemarin dicatat pagi ini, retur tersedia hari ini. Barang tidak layak dicatat sebagai rusak. Produksi → target stok siap per produk → sistem menghitung jumlah baru setelah dikurangi retur dan stok layak lain. Isian target tetap 300, dengan rincian retur 4 + produksi baru 296 = stok siap 300. Tidak perlu mengisi pemakaian bahan atau membagi biaya per produk.
 - Distribusi → **Pesanan → Tambah pesanan** untuk lapak atau pelanggan langsung. Pilih **Serahkan pesanan** saat seluruh barang siap; jumlah lengkap langsung tercatat terjual tanpa alur sisa/retur konsinyasi. Uang masuk sesuai pembayaran aktual; kekurangannya menjadi piutang. Pesanan yang baru dicatat belum mengurangi stok atau menambah kas/omzet.
 - Buku toko/setoran → jumlah terjual, retur layak, kerusakan dan sisa → kas diterima dan piutang.
 - Tanggungan → **Bayar → nominal/tanggal/sumber dana → Cek ulang → Simpan**. Pembayaran dan catatan utang terkait memakai satu transaksi kas.
@@ -49,7 +53,7 @@ Jumlah bahan yang ditampilkan berasal dari pembelian pada tanggal terpilih. Tang
 
 Produksi berdasarkan jumlah tetap mendukung penjualan, retur dan setoran. Stok produk jadi tetap dilacak untuk pengiriman. HPP per produk tidak dianggap Rp0: laporan menandainya tidak dirinci dan memakai omzet, belanja bahan serta arus kas aktual, tanpa menampilkan laba sebagai angka pasti. Belanja dan dampak kas/utang tersimpan atomik melalui Supabase yang sudah ada; tidak perlu migrasi tambahan untuk metadata JSON opsional ini.
 
-Retur layak memiliki jumlah tersisa dan batas tanggal sendiri, tanpa memperpanjang seluruh stok produksi lama. Retur yang melewati batas yang dipilih tidak ditawarkan untuk pengiriman. Target produksi menghitung seluruh stok layak yang masih ada; pemakaian retur tidak dicatat sebagai produksi baru. Riwayat produksi menyimpan target, retur, stok lain dan jumlah baru. Draf lama tetap memakai jumlah produksi aktual dengan keterangan pada formulir. Perubahan retur/target ini memakai metadata JSON dan RPC yang sudah ada, tanpa migrasi SQL tambahan.
+Retur baru memakai aturan `next_day`: semua jumlah retur dinyatakan layak dan otomatis dialokasikan untuk hari setelah tanggal penjualan (atau tanggal pencatatan jika laporan terlambat). Pengguna tidak perlu memilih tanggal retur; sistem membatasi ketersediaannya pada hari pemakaian tersebut, tanpa memperpanjang seluruh stok produksi lama. Catatan retur lama dengan tenggat manual tetap dipertahankan. Target produksi menghitung seluruh stok layak yang masih ada; retur baru berkurang saat benar-benar dikirim/dijual dan tidak dicatat sebagai produksi baru. Riwayat produksi menyimpan target, retur, stok lain dan jumlah baru. Draf produksi lama tetap memakai jumlah produksi aktual dengan keterangan pada formulir; draf retur yang dilanjutkan mengikuti aturan baru. Perubahan retur/target ini memakai metadata JSON dan RPC yang sudah ada, tanpa migrasi SQL tambahan.
 
 ## Pemeriksaan
 

@@ -17,6 +17,7 @@ export function PaymentButton({
   amount,
   variant = "default",
   disabled = false,
+  label = "Bayar",
 }: {
   state: State;
   ruleId?: string;
@@ -25,6 +26,7 @@ export function PaymentButton({
   amount?: number;
   variant?: "default" | "secondary" | "ghost" | "destructive";
   disabled?: boolean;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false),
     router = useRouter();
@@ -55,7 +57,7 @@ export function PaymentButton({
           disabled={disabled || !hasDue}
           title={!hasDue ? "Belum ada tagihan yang dapat dibayar" : undefined}
         >
-          Bayar
+          {label}
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>

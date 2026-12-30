@@ -243,10 +243,10 @@ test("owners select holiday exceptions and can cancel without changing cash or l
     has: page.getByRole("heading", { name: "BELANJA", exact: true }),
   });
   await expect(belanja).toContainText("Rp0");
-  await expect(belanja).toContainText("Ditiadakan · libur");
+  await expect(belanja).toContainText("Libur");
   await expect(
     belanja.getByRole("button", { name: "Bayar", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   expect(f.state.debts).toEqual(before);
   expect(balance(f.state, f.accountId)).toBe(0);
   await page.getByText("Hari libur · 1 aktif", { exact: true }).click();

@@ -2,6 +2,7 @@ import { it, expect } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
 
 it("the fresh-project SQL bundle applies atomically with Supabase Auth/Storage fixtures", async () => {
   const db = new PGlite();
@@ -68,6 +69,57 @@ it("the fresh-project SQL bundle applies atomically with Supabase Auth/Storage f
       [draft],
     );
     expect(archived.rows[0].status).toBe("archived");
+  } finally {
+    await db.close();
+  }
+});
+
+it("delivery edits support migration 7 and preserve the orders wrapper when migration 8 is applied later", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select null::uuid; $$;",
+    );
+    const files = readdirSync("supabase/migrations")
+      .filter(
+        (f) =>
+          f.endsWith(".sql") && !f.includes("0002_") && !f.includes("0008_"),
+      )
+      .sort();
+    for (const f of files)
+      await db.exec(readFileSync(`supabase/migrations/${f}`, "utf8"));
+    const u = randomUUID(),
+      b = randomUUID();
+    await db.query("insert into auth.users values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Migration order test",
+    ]);
+    const read = () =>
+      db.query<{
+        state: {
+          deliveryEditing: boolean;
+          orders?: unknown[];
+          holidays?: unknown[];
+        };
+      }>("select public.read_business($1,$2) as state", [b, u]);
+    expect((await read()).rows[0].state.deliveryEditing).toBe(true);
+    await db.exec(
+      readFileSync(
+        "supabase/migrations/202612300008_orders_holidays.sql",
+        "utf8",
+      ),
+    );
+    expect((await read()).rows[0].state).toMatchObject({
+      deliveryEditing: true,
+      orders: [],
+      holidays: [],
+    });
+    const privileges = await db.query<{ allowed: boolean }>(
+      "select has_function_privilege('service_role','public.commit_business_before_orders(uuid,uuid,bigint,jsonb)','execute') as allowed union all select has_function_privilege('authenticated','public.commit_business_delivery_v9(uuid,uuid,bigint,jsonb)','execute') union all select has_function_privilege('anon','public.read_business_before_delivery_edits(uuid,uuid)','execute')",
+    );
+    expect(privileges.rows.every((r) => r.allowed === false)).toBe(true);
   } finally {
     await db.close();
   }

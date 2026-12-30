@@ -109,6 +109,143 @@ function fixture(sent = 20) {
   };
 }
 describe("Reusable returns and production stock targets", () => {
+  it("new returns need only a quantity and automatically become available on the next sales day", () => {
+    const f = fixture(),
+      before = structuredClone(f.state),
+      key = randomUUID();
+    const command = {
+      type: "reconcile",
+      returnPolicy: "next_day",
+      deliveryId: f.deliveryId,
+      date: f.yesterday,
+      salesDate: f.yesterday,
+      receiptDate: f.yesterday,
+      receipt: 0,
+      key,
+      lines: [
+        {
+          lineId: f.state.deliveries[0].lines[0].id,
+          sold: 16,
+          returned: 4,
+          damaged: 0,
+          remaining: 0,
+        },
+      ],
+    };
+    const source = f.post(command).sourceId;
+    expect(f.state.lots[0].returnedStock?.[0]).toMatchObject({
+      date: today(),
+      expiresOn: today(),
+      qty: 4,
+      receivedQty: 4,
+    });
+    expect(productStock(f.state, f.productId, f.yesterday).available).toBe(0);
+    expect(productStock(f.state, f.productId, today()).available).toBe(4);
+    expect(f.state.reconciliations[0]).toMatchObject({
+      returnPolicy: "next_day",
+      lines: [{ saleable: true, returnedExpiresOn: today(), returned: 4 }],
+    });
+    expect(f.state.lots[0].expiresOn).toBe(f.yesterday);
+    expect(f.state.sales[0]).toMatchObject({
+      qty: 16,
+      amount: 35200,
+      cost: 16000,
+    });
+    expect(f.state.ledger).toEqual(before.ledger);
+    expect(f.post(command).sourceId).toBe(source);
+    expect(f.state.lots[0].ready).toBe(4);
+    f.produce();
+    expect(f.state.lots.at(-1)?.qty).toBe(296);
+    expect(productStock(f.state, f.productId, today()).available).toBe(300);
+  });
+  it("yesterday's returns recorded this morning are usable immediately without a deadline or checkbox", () => {
+    const f = fixture();
+    f.returned(4, {
+      returnPolicy: "next_day",
+      reuseReturns: undefined,
+      lines: [
+        {
+          lineId: f.state.deliveries[0].lines[0].id,
+          sold: 16,
+          returned: 4,
+          damaged: 0,
+          remaining: 0,
+        },
+      ],
+    });
+    expect(f.state.lots[0].returnedStock?.[0]).toMatchObject({
+      date: today(),
+      expiresOn: today(),
+      qty: 4,
+    });
+    f.post({
+      type: "delivery",
+      outletId: f.outletId,
+      lines: [{ lotId: f.lotId, qty: 4, price: 2200 }],
+    });
+    expect(productStock(f.state, f.productId, today()).available).toBe(0);
+    expect(f.state.lots[0].returnedStock?.[0].qty).toBe(0);
+  });
+  it("does not count damaged items as tomorrow's returns and never offers the same return twice", () => {
+    const f = fixture();
+    f.returned(2, {
+      returnPolicy: "next_day",
+      lines: [
+        {
+          lineId: f.state.deliveries[0].lines[0].id,
+          sold: 16,
+          returned: 2,
+          damaged: 2,
+          remaining: 0,
+        },
+      ],
+    });
+    expect(f.state.losses[0]).toMatchObject({ qty: 2, cost: 2000 });
+    expect(productStock(f.state, f.productId, today()).returned).toBe(2);
+    f.produce();
+    expect(f.state.lots.at(-1)?.qty).toBe(298);
+    f.post({
+      type: "directSale",
+      customer: "Pelanggan uji",
+      amountReceived: 0,
+      lines: [{ lotId: f.lotId, qty: 2, price: 2200 }],
+    });
+    expect(f.state.lots[0].returnedStock?.[0].qty).toBe(0);
+    expect(productStock(f.state, f.productId, today()).available).toBe(298);
+    const before = structuredClone(f.state);
+    expect(() =>
+      f.post({
+        type: "delivery",
+        outletId: f.outletId,
+        lines: [{ lotId: f.lotId, qty: 1, price: 2200 }],
+      }),
+    ).toThrow(/stok|Stok/);
+    expect(f.state).toEqual(before);
+  });
+  it("ignores obsolete manual return flags in a resumed draft and uses the automatic day", () => {
+    const f = fixture();
+    f.returned(4, {
+      returnPolicy: "next_day",
+      lines: [
+        {
+          lineId: f.state.deliveries[0].lines[0].id,
+          sold: 16,
+          returned: 4,
+          damaged: 0,
+          remaining: 0,
+          saleable: false,
+          returnedExpiresOn: addDays(today(), 10),
+        },
+      ],
+    });
+    expect(f.state.reconciliations[0].lines[0]).toMatchObject({
+      saleable: true,
+      returnedExpiresOn: today(),
+    });
+    expect(
+      productStock(f.state, f.productId, addDays(today(), 1)).returned,
+    ).toBe(0);
+  });
   it("counts a returned item only once in ready stock even after it is dispatched and returned again", () => {
     const f = fixture();
     f.returned();

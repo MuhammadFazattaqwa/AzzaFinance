@@ -43,6 +43,18 @@ const debtFields = {
 export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
+    type: z.literal("deliveryCorrection"),
+    deliveryId: id,
+    expectedStamp: z.string().min(1).max(30000),
+    reason: name,
+    note,
+    lines: z
+      .array(z.object({ lotId: id, qty: quantity.min(1), price: money }))
+      .min(1)
+      .max(50),
+  }),
+  z.object({
+    ...base,
     type: z.literal("order"),
     id: id.optional(),
     dueDate: date,
@@ -329,6 +341,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("reconcile"),
     reuseReturns: z.boolean().optional(),
+    returnPolicy: z.literal("next_day").optional(),
     receiptBasis: z.enum(["gross", "net"]).optional(),
     deduction: deduction.optional(),
     deliveryId: id,
@@ -341,7 +354,7 @@ export const commandSchema = z.discriminatedUnion("type", [
           returned: quantity,
           damaged: quantity,
           remaining: quantity,
-          saleable: z.boolean(),
+          saleable: z.boolean().optional(),
           returnedExpiresOn: date.optional(),
         }),
       )

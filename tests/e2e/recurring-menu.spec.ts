@@ -41,7 +41,7 @@ test.beforeAll(async () => {
     })
   ).outputFiles[0].text;
 });
-async function mount(page: Page) {
+async function mount(page: Page, funded = false) {
   const actor: Actor = {
     id: randomUUID(),
     businessId: randomUUID(),
@@ -52,6 +52,20 @@ async function mount(page: Page) {
     state = execute(
       state,
       { type, date: today(), key: randomUUID() },
+      actor,
+    ).state;
+  if (funded)
+    state = execute(
+      state,
+      {
+        type: "account",
+        key: randomUUID(),
+        date: today(),
+        name: "DANA SETORAN",
+        kind: "cash",
+        protected: false,
+        opening: 200000,
+      },
       actor,
     ).state;
   const css = readFileSync("src/styles/globals.css", "utf8").replace(
@@ -173,4 +187,53 @@ test("a generic debt action also closes its menu and restores keyboard focus", a
   await page.getByRole("button", { name: "Batal", exact: true }).click();
   await expect(trigger).toBeFocused();
   await expect(page.locator(".action-menu-content:visible")).toHaveCount(0);
+});
+test("payment changes from partial to a visible Terbayar status instead of a disabled Bayar button", async ({
+  page,
+}) => {
+  const f = await mount(page, true),
+    arisan = page
+      .locator(".commitment-row")
+      .filter({
+        has: page.getByRole("heading", { name: "ARISAN", exact: true }),
+      });
+  for (const amount of [40000, 70000]) {
+    await arisan.getByRole("button", { name: "Bayar", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("Nominal (Rp)", { exact: true })
+      .fill(String(amount));
+    await dialog
+      .getByRole("button", { name: "Cek ulang", exact: true })
+      .click();
+    await dialog.getByRole("button", { name: "Simpan", exact: true }).click();
+    await expect(
+      dialog.getByRole("heading", {
+        name: "Pembayaran tersimpan",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await dialog
+      .locator(".payment-success")
+      .getByRole("button", { name: "Tutup", exact: true })
+      .click();
+    await expect(dialog).toHaveCount(0);
+    if (amount === 40000) {
+      await expect(arisan).toContainText("Terbayar sebagian");
+      await expect(arisan).toContainText("Rp70.000");
+    }
+  }
+  await expect(arisan.getByText("Terbayar", { exact: true })).toBeVisible();
+  await expect(
+    arisan.getByRole("button", { name: "Bayar", exact: true }),
+  ).toHaveCount(0);
+  expect(
+    f.state.recurringPayments
+      .filter(
+        (p) =>
+          p.ruleId ===
+          f.state.recurringRules.find((r) => r.name === "ARISAN")!.id,
+      )
+      .reduce((n, p) => n + p.amount, 0),
+  ).toBe(110000);
 });

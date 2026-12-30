@@ -21,6 +21,7 @@ import { receiptNet, receiptFree, receiptDeducted } from "@/lib/domain/finance";
 import { orderProgress } from "@/features/orders/service";
 import { recurringAgenda } from "@/features/recurring/schedule";
 import { productStock } from "@/lib/domain/product-stock";
+import { deliveryEditInput } from "@/features/distribution/correction";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -86,6 +87,12 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    readFileSync(
+      "supabase/migrations/202612310009_delivery_corrections.sql",
+      "utf8",
+    ),
+  );
   await db.query("insert into auth.users(id) values($1),($2),($3)", [
     owner,
     other,
@@ -110,7 +117,216 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
-  it("persists inspected next-day returns and a 300-unit target as only 296 new units without losing historical cost", async () => {
+  it("atomically replaces unused delivery lines and retains audited stock movements for subsequent reconciliation", async () => {
+    const b = randomUUID(),
+      u = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Koreksi pengiriman uji",
+    ]);
+    let s = emptyState(b);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = r.state;
+      return r.sourceId;
+    };
+    const p = await save({
+        type: "product",
+        name: "Tahu Bakso",
+        unit: "Biji",
+        price: 2200,
+      }),
+      o = await save({ type: "outlet", name: "PAK FAIZIN", prices: {} });
+    const lot = await save({
+      type: "openingStock",
+      productId: p,
+      qty: 20,
+      value: 20000,
+      estimated: false,
+      expiresOn: today(),
+      reason: "Stok uji",
+    });
+    const delivery = await save({
+        type: "delivery",
+        outletId: o,
+        lines: [{ lotId: lot, qty: 15, price: 2200 }],
+      }),
+      old = structuredClone(s.deliveries[0]);
+    const correction = await save({
+      type: "deliveryCorrection",
+      ...deliveryEditInput(s, delivery)!,
+      lines: [{ lotId: lot, qty: 8, price: 2100 }],
+    });
+    const read = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [b, u],
+    );
+    expect(read.rows[0].state.deliveryEditing).toBe(true);
+    expect(read.rows[0].state.deliveries).toEqual(s.deliveries);
+    const rows = await db.query<{ id: string; qty: number; price: number }>(
+      "select id,qty::integer,price::integer from public.distribution_lines where business_id=$1 and distribution_id=$2",
+      [b, delivery],
+    );
+    expect(rows.rows).toEqual([
+      { id: s.deliveries[0].lines[0].id, qty: 8, price: 2100 },
+    ]);
+    expect(rows.rows[0].id).not.toBe(old.lines[0].id);
+    expect(
+      read.rows[0].state.operations.find((op) => op.id === correction)
+        ?.deliveryCorrection,
+    ).toEqual({ deliveryId: delivery, before: old, after: s.deliveries[0] });
+    expect(read.rows[0].state.lots[0].ready).toBe(12);
+    expect(read.rows[0].state.ledger).toEqual([]);
+    await save({
+      type: "reconcile",
+      deliveryId: delivery,
+      salesDate: today(),
+      receiptDate: today(),
+      receipt: 0,
+      lines: [
+        {
+          lineId: s.deliveries[0].lines[0].id,
+          sold: 8,
+          returned: 0,
+          damaged: 0,
+          remaining: 0,
+          saleable: false,
+        },
+      ],
+    });
+    const normalized = await db.query<{ sold: number }>(
+      "select sold::integer from public.distribution_lines where business_id=$1 and distribution_id=$2",
+      [b, delivery],
+    );
+    expect(normalized.rows[0].sold).toBe(8);
+    expect(s.sales[0]).toMatchObject({ qty: 8, amount: 16800 });
+    // Even a forged state cannot replace already reconciled rows through the RPC.
+    const forged = structuredClone(s),
+      op = forged.operations.find((op) => op.id === correction)!;
+    forged.operations.push({
+      ...op,
+      id: randomUUID(),
+      key: randomUUID(),
+      deliveryCorrection: {
+        deliveryId: delivery,
+        before: structuredClone(s.deliveries[0]),
+        after: structuredClone(s.deliveries[0]),
+      },
+    });
+    forged.revision++;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(forged),
+      ]),
+    ).rejects.toThrow("reconciled_delivery_cannot_edit");
+    const revision = await db.query<{ revision: number }>(
+      "select revision::integer from public.businesses where id=$1",
+      [b],
+    );
+    expect(revision.rows[0].revision).toBe(s.revision);
+  });
+  it("rejects stale delivery snapshots at the database boundary and rolls back all changes", async () => {
+    const b = randomUUID(),
+      u = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Koreksi atomik uji",
+    ]);
+    let s = emptyState(b);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = r.state;
+      return r.sourceId;
+    };
+    const p = await save({
+        type: "product",
+        name: "Tahu",
+        unit: "Biji",
+        price: 2200,
+      }),
+      o = await save({ type: "outlet", name: "Lapak uji", prices: {} }),
+      lot = await save({
+        type: "openingStock",
+        productId: p,
+        qty: 10,
+        value: 10000,
+        estimated: false,
+        expiresOn: today(),
+        reason: "Stok uji",
+      });
+    const delivery = await save({
+      type: "delivery",
+      outletId: o,
+      lines: [{ lotId: lot, qty: 10, price: 2200 }],
+    });
+    const next = execute(
+      s,
+      {
+        type: "deliveryCorrection",
+        key: randomUUID(),
+        ...deliveryEditInput(s, delivery)!,
+        date: today(),
+        lines: [{ lotId: lot, qty: 7, price: 2200 }],
+      },
+      a,
+    ).state;
+    next.operations.at(-1)!.deliveryCorrection!.before.note = "snapshot salah";
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(next),
+      ]),
+    ).rejects.toThrow("delivery_changed");
+    const read = await db.query<{ state: State }>(
+      "select public.read_business($1,$2) as state",
+      [b, u],
+    );
+    expect(read.rows[0].state.deliveries).toEqual(s.deliveries);
+    expect(read.rows[0].state.lots[0].ready).toBe(0);
+    expect(read.rows[0].state.revision).toBe(s.revision);
+    next.operations.at(-1)!.deliveryCorrection!.before = structuredClone(
+      s.deliveries[0],
+    );
+    const restricted = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [restricted]);
+    await db.query("insert into public.memberships values($1,$2,'operator')", [
+      b,
+      restricted,
+    ]);
+    next.operations.at(-1)!.actorId = restricted;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        restricted,
+        s.revision,
+        JSON.stringify(next),
+      ]),
+    ).rejects.toThrow("owner_required");
+  });
+  it("persists automatic next-day returns and a 300-unit target as only 296 new units without losing historical cost", async () => {
     const b = randomUUID(),
       u = randomUUID(),
       yesterday = addDays(today(), -1);
@@ -170,7 +386,7 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
     await save({
       type: "reconcile",
       deliveryId,
-      reuseReturns: true,
+      returnPolicy: "next_day",
       salesDate: yesterday,
       receiptDate: today(),
       receipt: 0,
@@ -181,12 +397,14 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
           returned: 4,
           damaged: 0,
           remaining: 0,
-          saleable: true,
-          returnedExpiresOn: addDays(today(), 2),
         },
       ],
     });
     expect(productStock(s, productId, today()).available).toBe(4);
+    expect(s.reconciliations[0]).toMatchObject({
+      returnPolicy: "next_day",
+      lines: [{ saleable: true, returnedExpiresOn: today() }],
+    });
     expect(s.lots[0]).toMatchObject({
       expiresOn: yesterday,
       ready: 4,
@@ -223,7 +441,7 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
     expect(s.lots[0].returnedStock?.[0]).toMatchObject({
       qty: 0,
       receivedQty: 4,
-      expiresOn: addDays(today(), 2),
+      expiresOn: today(),
     });
     expect(
       s.sales

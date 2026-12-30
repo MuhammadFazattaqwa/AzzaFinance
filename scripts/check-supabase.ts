@@ -12,6 +12,28 @@ try {
     throw new Error(
       "Koneksi atau skema belum siap. Periksa key server dan jalankan seluruh migrasi terlebih dahulu.",
     );
+  const businessId = checks[0].data?.[0]?.id;
+  if (businessId) {
+    const owner = await db
+      .from("memberships")
+      .select("user_id")
+      .eq("business_id", businessId)
+      .eq("role", "owner")
+      .limit(1)
+      .maybeSingle();
+    if (owner.error) throw new Error("Akses pemilik belum dapat diperiksa.");
+    if (owner.data) {
+      const result = await db.rpc("read_business", {
+        p_business_id: businessId,
+        p_actor_id: owner.data.user_id,
+      });
+      if (result.error) throw new Error("RPC pembacaan usaha belum siap.");
+      if (result.data?.deliveryEditing !== true)
+        throw new Error(
+          "Koneksi siap, tetapi fitur ubah pengiriman memerlukan migrasi 9: 202612310009_delivery_corrections.sql.",
+        );
+    }
+  }
   console.log(
     "Koneksi Supabase dan tabel utama siap. Tidak ada data yang diubah.",
   );
