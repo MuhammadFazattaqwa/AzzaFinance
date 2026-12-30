@@ -31,14 +31,17 @@ Menu Rencana Dana telah dihapus. Migrasi ketujuh mengarsipkan rencana lama dan m
 
 ## Alur kerja
 
-Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo/stok awal, pembelian bahan, biaya per produk, produksi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
+Panduan langkah awal tersedia di aplikasi melalui **Panduan penggunaan** atau `/guide`. Pada HP, gunakan ikon tanda tanya di bagian atas. Panduan menjelaskan persiapan saldo/stok awal, pembelian dan pengecekan sisa bahan, hasil produksi, distribusi, retur/setoran, tanggungan dan pemeriksaan harian, dengan tautan ke menu terkait. Bagian khusus pemilik menyesuaikan peran pengguna.
 
-- Bahan → pembelian → produksi dan biaya batch → stok jadi → distribusi.
+- Bahan → catat sisa sebelum belanja → pembelian aktual; template menyarankan kebutuhan dikurangi sisa, minimal 0.
+- Produksi → produk dan jumlah selesai dibuat → stok siap → distribusi. Tidak perlu mengisi pemakaian bahan atau membagi biaya per produk.
 - Buku toko/setoran → jumlah terjual, retur layak, kerusakan dan sisa → kas diterima dan piutang.
 - Tanggungan → **Bayar → nominal/tanggal/sumber dana → Cek ulang → Simpan**. Pembayaran dan catatan utang terkait memakai satu transaksi kas.
 - Laporan → periode, sumber transaksi dan ekspor CSV. Laba tetap sementara bila rekonsiliasi, biaya atau rincian kewajiban belum lengkap.
 
 Lihat [buku toko](docs/BUKU_TOKO.md), [tanggungan](docs/TANGGUNGAN_RUTIN.md) dan [status implementasi](STATUS.md) untuk batas kemampuan yang masih perlu diselesaikan sebelum penggunaan produksi penuh.
+
+Produksi berdasarkan jumlah tetap mendukung penjualan, retur dan setoran. HPP per produk tidak dianggap Rp0: laporan menandainya tidak dirinci dan memakai omzet serta arus kas aktual, tanpa menampilkan laba sebagai angka pasti. Pembelian dan pencatatan sisa tersimpan atomik melalui Supabase yang sudah ada; tidak perlu migrasi tambahan untuk kolom JSON opsional ini.
 
 ## Pemeriksaan
 

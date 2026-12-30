@@ -1,6 +1,7 @@
 import type { State } from "@/lib/domain/types";
 import { calculateEstimate } from "@/features/production/estimate";
 import { normalizedCatalogName } from "@/features/production/owner-catalog";
+import { exact } from "@/lib/domain/finance";
 
 export function missingTemplateMaterials(state: State, input: unknown) {
   const estimate = calculateEstimate(input),
@@ -39,7 +40,7 @@ export function purchaseFromTemplate(state: State, input: unknown) {
       );
     if (material.purchase === 0)
       warnings.push(
-        `${material.name}: isi total biaya pembelian aktual, atau hapus baris jika tidak dibeli.`,
+        `${material.name}: isi total biaya pembelian aktual. Jika tidak membeli, isi Beli hari ini 0 dan tetap catat sisanya.`,
       );
     if (material.purchase > 1_000_000_000_000)
       warnings.push(
@@ -56,5 +57,28 @@ export function purchaseFromTemplate(state: State, input: unknown) {
     lines,
     templateTitle: estimate.data.title,
     templateWarnings: warnings,
+  };
+}
+
+export function replenishmentFromTemplate(state: State, input: unknown) {
+  const initial = purchaseFromTemplate(state, input),
+    estimate = calculateEstimate(input);
+  return {
+    ...initial,
+    checkRemainders: true,
+    lines: initial.lines.map((line, index) => {
+      const material = state.materials.find(
+        (item) => item.id === line.materialId,
+      );
+      return {
+        ...line,
+        targetQty: line.qty,
+        remainingQty: material && exact(material.qty).eq(0) ? "0" : "",
+        expectedQty: material?.qty ?? "0",
+        expectedValue: material?.value ?? 0,
+        expectedCountSource: material?.lastCountSource ?? "",
+        unitPrice: estimate.materials[index].price,
+      };
+    }),
   };
 }

@@ -62,13 +62,13 @@ const titles: Record<string, [string, string, string, string]> = {
   ],
   materials: [
     "Bahan baku & stok",
-    "Pembelian berbeda dari biaya bahan yang dipakai dalam produksi.",
+    "Periksa sisa bahan, lalu catat belanja yang diperlukan.",
     "purchase",
     "Catat pembelian",
   ],
   production: [
     "Produksi",
-    "Batch, pemakaian bahan, dan biaya historis setiap hasil produksi.",
+    "Jumlah hasil produksi yang selesai dibuat dan siap dikirim ke lapak.",
     "production",
     "Tambah produksi",
   ],
@@ -396,14 +396,8 @@ export function Workspace({
             </Link>
           </div>
           {table(
-            "Batch produksi",
-            [
-              "Tanggal / batch",
-              "Hasil produk",
-              "Total biaya",
-              "Status biaya",
-              "Sumber",
-            ],
+            "Hasil produksi",
+            ["Tanggal / batch", "Hasil produk", "Sumber"],
             [...s.batches].reverse().map((b) =>
               row(
                 b.id,
@@ -422,13 +416,6 @@ export function Workspace({
                         </span>
                       ))}
                   </div>,
-                  money(b.totalCost),
-                  <StatusBadge
-                    key="s"
-                    tone={b.estimated ? "warning" : "success"}
-                  >
-                    {b.estimated ? "Estimasi" : "Aktual"}
-                  </StatusBadge>,
                   source(b.id),
                 ],
                 `${b.note} ${b.id}`,
@@ -441,7 +428,6 @@ export function Workspace({
               "Produk / lot",
               "Jumlah awal",
               "Stok gudang",
-              "Biaya lot",
               "Layak sampai",
               "Sumber",
             ],
@@ -455,7 +441,6 @@ export function Workspace({
                   </span>,
                   l.qty,
                   l.ready,
-                  money(l.totalCost),
                   dateLabel(l.expiresOn),
                   source(l.batchId || l.id),
                 ],
@@ -1207,7 +1192,7 @@ export function Workspace({
                     ),
                     `${locationLabel(s, m.from)} → ${locationLabel(s, m.to)}`,
                     `${number(m.qty)} ${m.itemType === "material" ? s.materials.find((i) => i.id === m.itemId)?.unit : s.products.find((i) => i.id === m.itemId)?.unit}`,
-                    money(m.cost),
+                    m.uncosted ? "—" : money(m.cost),
                     <div className="row-actions" key="actions">
                       {source(m.source, "Rincian")}
                       {role === "owner" &&
@@ -1277,6 +1262,7 @@ export function actionLabel(action: string) {
         openingReceivable: "Piutang awal",
         purchase: "Pembelian",
         production: "Produksi",
+        material_use: "Pemakaian sejak pengecekan",
         delivery: "Pengiriman",
         reconcile: "Rekonsiliasi",
         receipt: "Setoran",
@@ -1313,6 +1299,7 @@ function locationLabel(s: State, location: string) {
         {
           warehouse: "Gudang",
           production: "Produksi",
+          material_use: "Pemakaian sejak pengecekan",
           opening: "Pembukaan",
           opening_correction: "Koreksi stok awal",
           supplier: "Pembelian bahan",
@@ -1486,9 +1473,13 @@ function Reports({
         ref(s, x.productId),
         `${x.qty} ${s.products.find((p) => p.id === x.productId)?.unit ?? ""}`,
         money(x.amount),
-        money(x.cost),
+        x.uncosted ? "—" : money(x.cost),
         <StatusBadge key="s" tone={x.estimated ? "warning" : "success"}>
-          {x.estimated ? "Estimasi biaya" : "Terverifikasi"}
+          {x.uncosted
+            ? "Biaya tidak dirinci"
+            : x.estimated
+              ? "Estimasi biaya"
+              : "Terverifikasi"}
         </StatusBadge>,
         source(x.source),
       ],
@@ -1532,8 +1523,8 @@ function Reports({
         cells: [
           dateLabel(b.date),
           b.id.slice(0, 8),
-          money(b.totalCost),
-          b.estimated ? "Estimasi" : "Aktual",
+          b.uncosted ? "—" : money(b.totalCost),
+          b.uncosted ? "Jumlah saja" : b.estimated ? "Estimasi" : "Aktual",
           source(b.id),
         ],
       }));
@@ -1713,28 +1704,53 @@ function Reports({
         <>
           <div className="summary-grid">
             <Summary label="Omzet terverifikasi" value={rupiah(r.revenue)} />
-            <Summary label="HPP terjual" value={rupiah(r.cost)} />
+            <Summary
+              label={r.hasUncosted ? "Pemakaian bahan" : "HPP terjual"}
+              value={
+                r.hasUncosted
+                  ? r.scoped
+                    ? "Tidak dibagi per produk"
+                    : rupiah(r.materialUseCost)
+                  : rupiah(r.cost)
+              }
+            />
             <Summary
               label={
-                r.scoped
-                  ? "Kontribusi setelah HPP & kerusakan"
-                  : `Laba internal ${r.provisional ? "provisional" : "periode"}`
+                r.hasUncosted
+                  ? r.scoped
+                    ? "Laba"
+                    : "Arus kas bersih"
+                  : r.scoped
+                    ? "Kontribusi setelah HPP & kerusakan"
+                    : `Laba internal ${r.provisional ? "provisional" : "periode"}`
               }
-              value={rupiah(r.profit)}
+              value={
+                r.hasUncosted
+                  ? r.scoped
+                    ? "Tidak dihitung"
+                    : rupiah(r.cashSurplus)
+                  : rupiah(r.profit)
+              }
             />
           </div>
           <div className="info-banner">
             <CircleAlert size={18} />
             <span>
               Omzet memakai tanggal penjualan; kas memakai tanggal penerimaan.
-              Kerugian stok {rupiah(r.loss)}; beban operasi {rupiah(r.expense)};
-              pendapatan lain {rupiah(r.otherIncome)}.{" "}
+              Kerugian stok{" "}
+              {r.losses.some((loss) => loss.uncosted)
+                ? "belum dinilai"
+                : rupiah(r.loss)}
+              ; beban operasi {rupiah(r.expense)}; pendapatan lain{" "}
+              {rupiah(r.otherIncome)}.{" "}
               {r.scoped
                 ? "Beban umum usaha tidak dialokasikan secara arbitrer ke lapak / SKU."
                 : ""}
-              {r.provisional
-                ? ` Masih ada ${r.pending.length} pengiriman terbuka, biaya estimasi, atau ${r.unclassifiedPayments.length} pembayaran tanggungan perlu klasifikasi. Laba belum final.`
-                : ""}
+              {r.hasUncosted
+                ? " Produksi dicatat berdasarkan jumlah; biaya tidak dibagi per produk."
+                : r.provisional
+                  ? ` Masih ada ${r.pending.length} pengiriman terbuka, biaya estimasi, atau ${r.unclassifiedPayments.length} pembayaran tanggungan perlu klasifikasi. Laba belum final.`
+                  : ""}
             </span>
           </div>
         </>
@@ -1774,7 +1790,8 @@ function RecordDetail({
   const exists =
     collections.some((k) => s[k].some((r) => r.id === id)) ||
     s.ledger.some((e) => e.source === id) ||
-    s.sales.some((x) => x.source === id);
+    s.sales.some((x) => x.source === id) ||
+    s.movements.some((move) => move.source === id);
   if (!exists) notFound();
   if (debt && role !== "owner") notFound();
   const title =
@@ -2016,40 +2033,90 @@ function RecordDetail({
           />
         </>
       )}
-      {batch && (
-        <>
-          <div className="summary-grid">
-            <Summary
-              label="Total biaya batch"
-              value={rupiah(batch.totalCost)}
-            />
-            <Summary label="Biaya langsung" value={rupiah(batch.directCost)} />
-            <Summary
-              label="Status biaya"
-              value={batch.estimated ? "Estimasi" : "Aktual"}
-            />
-          </div>
+      {op?.materialCount && (
+        <section className="panel detail-panel">
+          <h2>Pemeriksaan sisa sebelum belanja</h2>
+          <p className="subtle">
+            Selisih dicatat sebagai pemakaian bahan, tanpa pembayaran tambahan
+            atau pembagian biaya per produk.
+          </p>
           <DataTable
-            title="Bahan terpakai"
-            path={`/production/${id}`}
-            columns={["Bahan", "Kuantitas", "Biaya historis"]}
-            rows={batch.inputs.map((l, i) => ({
-              id: String(i),
+            title="Sisa dan pemakaian bahan"
+            path={`/records/${id}`}
+            searchable={false}
+            columns={[
+              "Bahan",
+              "Sebelum diperiksa",
+              "Sisa sebelum belanja",
+              "Terpakai",
+            ]}
+            rows={op.materialCount.items.map((item) => ({
+              id: item.materialId,
               cells: [
-                s.materials.find((m) => m.id === l.materialId)?.name,
-                `${l.qty} ${s.materials.find((m) => m.id === l.materialId)?.unit}`,
-                money(l.cost),
+                s.materials.find((material) => material.id === item.materialId)
+                  ?.name,
+                item.beforeQty,
+                item.remainingQty,
+                item.usedQty,
               ],
             }))}
           />
+        </section>
+      )}
+      {batch && (
+        <>
+          {batch.uncosted ? (
+            <p className="inline-note">
+              Hasil produksi dicatat berdasarkan jumlah. Sisa bahan diperiksa
+              saat belanja berikutnya.
+            </p>
+          ) : (
+            <div className="summary-grid">
+              <Summary
+                label="Total biaya batch"
+                value={
+                  batch.uncosted ? "Tidak dirinci" : rupiah(batch.totalCost)
+                }
+              />
+              <Summary
+                label="Biaya langsung"
+                value={rupiah(batch.directCost)}
+              />
+              <Summary
+                label="Status biaya"
+                value={
+                  batch.uncosted
+                    ? "Jumlah produk saja"
+                    : batch.estimated
+                      ? "Estimasi"
+                      : "Aktual"
+                }
+              />
+            </div>
+          )}
+          {!batch.uncosted && (
+            <DataTable
+              title="Bahan terpakai"
+              path={`/production/${id}`}
+              columns={["Bahan", "Kuantitas", "Biaya historis"]}
+              rows={batch.inputs.map((l, i) => ({
+                id: String(i),
+                cells: [
+                  s.materials.find((m) => m.id === l.materialId)?.name,
+                  `${l.qty} ${s.materials.find((m) => m.id === l.materialId)?.unit}`,
+                  money(l.cost),
+                ],
+              }))}
+            />
+          )}
           <DataTable
-            title="Hasil dan biaya lot"
+            title={batch.uncosted ? "Hasil produk" : "Hasil dan biaya lot"}
             path={`/production/${id}`}
             columns={[
               "Produk / lot",
               "Output",
               "Siap",
-              "Total biaya",
+              ...(!batch.uncosted ? ["Total biaya"] : []),
               "Layak sampai",
             ]}
             rows={s.lots
@@ -2060,7 +2127,9 @@ function RecordDetail({
                   `${ref(s, l.productId)} · ${l.id.slice(0, 8)}`,
                   l.qty,
                   l.ready,
-                  money(l.totalCost),
+                  ...(!batch.uncosted
+                    ? [l.uncosted ? "—" : money(l.totalCost)]
+                    : []),
                   dateLabel(l.expiresOn),
                 ],
               }))}
@@ -2115,7 +2184,7 @@ function RecordDetail({
               ref(s, x.productId),
               x.qty,
               money(x.amount),
-              money(x.cost),
+              x.uncosted ? "—" : money(x.cost),
               money(saleDue(s, x.id)),
               source(x.source),
             ],

@@ -122,15 +122,17 @@ export function Dashboard({
           tone="metric-featured"
         />
         <MetricCard
-          label="Laba periode"
-          value={rupiah(r.profit)}
+          label={r.hasUncosted ? "Arus kas bersih" : "Laba periode"}
+          value={rupiah(r.hasUncosted ? r.cashSurplus : r.profit)}
           caption={
-            r.provisional
-              ? `Provisional · ${r.pending.length} kiriman terbuka${r.unclassifiedPayments.length ? ` · ${r.unclassifiedPayments.length} pembayaran perlu klasifikasi` : ""}`
-              : "Laba internal periode terpilih"
+            r.hasUncosted
+              ? "Uang masuk dikurangi uang keluar"
+              : r.provisional
+                ? `Provisional · ${r.pending.length} kiriman terbuka${r.unclassifiedPayments.length ? ` · ${r.unclassifiedPayments.length} pembayaran perlu klasifikasi` : ""}`
+                : "Laba internal periode terpilih"
           }
           icon={<TrendingUp size={19} />}
-          href="/reports"
+          href={r.hasUncosted ? "/reports?view=cash" : "/reports"}
         />
         <MetricCard
           label="Tabungan"
@@ -163,6 +165,7 @@ export function Dashboard({
           revenue={r.revenue}
           profit={r.profit}
           provisional={r.provisional}
+          profitKnown={!r.hasUncosted}
         />
         <section className="panel task-panel">
           <div className="panel-header">

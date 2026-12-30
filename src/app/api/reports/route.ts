@@ -69,8 +69,8 @@ export async function GET(request: Request) {
         x.qty,
         s.products.find((p) => p.id === x.productId)?.unit,
         x.amount,
-        x.cost,
-        x.estimated ? "estimasi" : "aktual",
+        x.uncosted ? "" : x.cost,
+        x.uncosted ? "tidak_dirinci" : x.estimated ? "estimasi" : "aktual",
         x.source,
       ]);
     } else if (view === "cash") {
@@ -105,8 +105,8 @@ export async function GET(request: Request) {
         .map((b) => [
           b.date,
           b.id,
-          b.totalCost,
-          b.estimated ? "estimasi" : "aktual",
+          b.uncosted ? "" : b.totalCost,
+          b.uncosted ? "jumlah_saja" : b.estimated ? "estimasi" : "aktual",
         ]);
     } else if (view === "returns") {
       headers = [

@@ -119,6 +119,38 @@ export function report(s: State, f: ReportFilter) {
     pending.length > 0 ||
     sales.some((x) => x.estimated) ||
     s.batches.some((b) => inRange(b.date) && b.estimated);
+  const hasUncosted =
+    sales.some((sale) => sale.uncosted) ||
+    losses.some((loss) => loss.uncosted) ||
+    (!f.outletId &&
+      !f.productId &&
+      s.movements.some(
+        (move) => move.to === "material_use" && inRange(move.date),
+      )) ||
+    (!f.outletId &&
+      s.batches.some(
+        (batch) =>
+          batch.uncosted &&
+          inRange(batch.date) &&
+          (!f.productId ||
+            batch.lotIds.some(
+              (id) =>
+                s.lots.find((lot) => lot.id === id)?.productId === f.productId,
+            )),
+      ));
+  const materialUseCost =
+    f.outletId || f.productId
+      ? 0
+      : sum(
+          s.movements
+            .filter(
+              (move) =>
+                move.itemType === "material" &&
+                move.to === "material_use" &&
+                inRange(move.date),
+            )
+            .map((move) => move.cost),
+        );
   const dates = new Set<string>([
     ...sales.map((x) => x.date),
     ...external.map((x) => x.date),
@@ -164,6 +196,9 @@ export function report(s: State, f: ReportFilter) {
     outgoing,
     pending,
     provisional,
+    hasUncosted,
+    materialUseCost,
+    cashSurplus: incoming - outgoing,
     unclassifiedPayments,
     chart,
     scoped,

@@ -376,6 +376,98 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       creditor: `Pembelian bahan · #${purchase.sourceId.slice(0, 8)}`,
     });
     expect(purchased.rows[0].state.ledger).toEqual([]);
+    let current = purchased.rows[0].state;
+    const saveAndRead = async (command: Record<string, unknown>) => {
+      const next = execute(
+        current,
+        { date, key: randomUUID(), ...command },
+        catalogActor,
+      );
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        catalogBusiness,
+        catalogOwner,
+        current.revision,
+        JSON.stringify(next.state),
+      ]);
+      const saved = await db.query<{ state: State }>(
+        "select public.read_business($1,$2) as state",
+        [catalogBusiness, catalogOwner],
+      );
+      current = saved.rows[0].state;
+      return next.sourceId;
+    };
+    await saveAndRead({
+      type: "production",
+      quantityOnly: true,
+      inputs: [],
+      directCost: 0,
+      estimated: false,
+      outputs: [
+        { productId: current.products[0].id, qty: 20, expiresOn: date },
+      ],
+    });
+    expect(current.lots[0]).toMatchObject({ uncosted: true, ready: 20 });
+    expect(current.batches[0]).toMatchObject({ uncosted: true, inputs: [] });
+    expect(current.materials[0]).toMatchObject({ qty: "1", value: 1250 });
+    const counts = [
+      {
+        materialId: existing.id,
+        remainingQty: "0.25",
+        expectedQty: "1",
+        expectedValue: 1250,
+      },
+    ];
+    const countSource = await saveAndRead({
+      type: "purchase",
+      credit: true,
+      dueDate: "",
+      materialCounts: counts,
+      lines: [{ materialId: existing.id, qty: "0.75", amount: 938 }],
+    });
+    expect(current.materials[0]).toMatchObject({
+      qty: "1",
+      value: 1250,
+      lastCountSource: countSource,
+      lastCountedAt: date,
+    });
+    expect(current.operations.at(-1)?.materialCount?.items[0]).toMatchObject({
+      usedQty: "0.75",
+      usedCost: 938,
+      remainingValue: 312,
+    });
+    expect(
+      current.movements
+        .filter((move) => move.source === countSource)
+        .map((move) => move.to),
+    ).toEqual(["material_use", "warehouse"]);
+    expect(current.ledger).toEqual([]);
+    expect(() =>
+      execute(
+        current,
+        {
+          type: "purchase",
+          date,
+          key: randomUUID(),
+          credit: true,
+          dueDate: "",
+          materialCounts: counts,
+          lines: [],
+        },
+        catalogActor,
+      ),
+    ).toThrow("berubah");
+    const purchasesBefore = current.purchases.length;
+    await saveAndRead({
+      type: "purchase",
+      credit: false,
+      dueDate: "",
+      lines: [],
+      materialCounts: [
+        { ...counts[0], expectedCountSource: countSource, remainingQty: "1" },
+      ],
+    });
+    expect(current.purchases).toHaveLength(purchasesBefore);
+    expect(current.ledger).toEqual([]);
   });
   it("rejects new fund plans at the database boundary", async () => {
     const result = execute(

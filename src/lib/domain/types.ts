@@ -8,6 +8,8 @@ export type Product = Entity & {
   active: boolean;
 };
 export type Material = Entity & {
+  lastCountedAt?: string;
+  lastCountSource?: string;
   referencePrice?: number;
   name: string;
   unit: string;
@@ -44,6 +46,7 @@ export type Purchase = Entity & {
   credit: boolean;
 };
 export type Batch = Entity & {
+  uncosted?: boolean;
   date: string;
   note: string;
   inputs: { materialId: string; qty: string; cost: number }[];
@@ -53,6 +56,7 @@ export type Batch = Entity & {
   lotIds: string[];
 };
 export type Lot = Entity & {
+  uncosted?: boolean;
   batchId: string;
   productId: string;
   qty: number;
@@ -91,6 +95,7 @@ export type Reconciliation = Entity & {
   }[];
 };
 export type Sale = Entity & {
+  uncosted?: boolean;
   source: string;
   date: string;
   outletId: string;
@@ -103,6 +108,7 @@ export type Sale = Entity & {
   estimated: boolean;
 };
 export type Loss = Entity & {
+  uncosted?: boolean;
   source: string;
   date: string;
   lotId: string;
@@ -181,6 +187,17 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  materialCount?: {
+    items: {
+      materialId: string;
+      beforeQty: string;
+      beforeValue: number;
+      remainingQty: string;
+      remainingValue: number;
+      usedQty: string;
+      usedCost: number;
+    }[];
+  };
   openingCorrection?: {
     sourceId: string;
     materialId: string;
@@ -353,6 +370,7 @@ export type State = {
     date: string;
   })[];
   movements: (Entity & {
+    uncosted?: boolean;
     reversalOf?: string;
     source: string;
     date: string;

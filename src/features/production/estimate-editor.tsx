@@ -241,8 +241,9 @@ export function EstimateEditor({
           <div>
             <h2>Modal & pemakaian bahan</h2>
             <p className="subtle">
-              Jika pembelian untuk beberapa siklus, isi jumlah yang dipakai pada
-              satu siklus saja.
+              Kebutuhan per hari menjadi target belanja. Saat membuat pembelian,
+              sisa bahan akan mengurangi jumlah yang perlu dibeli. Pemakaian di
+              sini hanya untuk simulasi.
             </p>
           </div>
           <Button
@@ -282,7 +283,7 @@ export function EstimateEditor({
                 />
               </label>
               <label className="form-field">
-                <span>Jumlah dibeli</span>
+                <span>Kebutuhan per hari</span>
                 <input
                   aria-label={`Bahan ${i + 1} dibeli`}
                   type="number"

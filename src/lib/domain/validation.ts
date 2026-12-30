@@ -14,6 +14,10 @@ const qty = z
     (v) => Number(v) > 0 && Number(v) <= 100_000_000,
     "Kuantitas harus lebih dari nol.",
   );
+const countQty = z
+  .string()
+  .regex(/^(0|[1-9]\d*)(\.\d{1,3})?$/)
+  .refine((value) => Number(value) <= 100_000_000, "Jumlah terlalu besar.");
 const id = z.string().uuid("Referensi tidak valid.");
 const name = z.string().trim().min(1, "Wajib diisi.").max(120);
 const note = z.string().trim().max(2000).default("");
@@ -218,23 +222,37 @@ export const commandSchema = z.discriminatedUnion("type", [
     dueDate: z.union([date, z.literal("")]),
     lines: z
       .array(z.object({ materialId: id, qty, amount: positive }))
-      .min(1)
+      .min(0)
       .max(50),
+    materialCounts: z
+      .array(
+        z.object({
+          materialId: id,
+          remainingQty: countQty,
+          expectedQty: countQty,
+          expectedValue: money,
+          expectedCountSource: id.optional(),
+        }),
+      )
+      .min(1)
+      .max(50)
+      .optional(),
   }),
   z.object({
     ...base,
     type: z.literal("production"),
+    quantityOnly: z.boolean().optional(),
     planId: id.optional(),
     inputs: z
       .array(z.object({ materialId: id, qty }))
-      .min(1)
+      .min(0)
       .max(50),
     outputs: z
       .array(
         z.object({
           productId: id,
           qty: quantity.min(1),
-          cost: money,
+          cost: money.optional(),
           expiresOn: date,
         }),
       )

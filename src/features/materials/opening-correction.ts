@@ -37,6 +37,7 @@ export function openingRecoveryInput(state: State, materialId: string) {
   if (
     !material ||
     !exact(material.qty).gt(0) ||
+    material.lastCountedAt !== undefined ||
     state.movements.some(
       (move) => move.itemType === "material" && move.itemId === materialId,
     ) ||
@@ -82,6 +83,13 @@ export function openingMaterialCorrection(state: State, sourceId: string) {
     ) ||
     state.batches.some((batch) =>
       batch.inputs.some((line) => line.materialId === material.id),
+    ) ||
+    state.movements.some(
+      (move) =>
+        move.itemType === "material" &&
+        move.itemId === material.id &&
+        move.from === "warehouse" &&
+        move.to === "material_use",
     )
   )
     reason =

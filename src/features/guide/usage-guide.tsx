@@ -129,9 +129,10 @@ export function UsageGuide({ role }: { role: Role }) {
                   jika dibayar tunai.
                 </li>
                 <li>
-                  Tambahkan bahan, jumlah dalam satuan stok, dan{" "}
-                  <strong>total biaya baris</strong>. Contoh: 150 unit × Rp1.250
-                  → isi jumlah 150 dan total biaya Rp187.500.
+                  Pilih bahan lalu isi <strong>Sisa sebelum belanja</strong>
+                  sesuai hitungan fisik. Untuk bahan pertama kali, isikan 0. Isi
+                  jumlah yang dibeli dan <strong>total biaya baris</strong>
+                  sesuai pembelian aktual.
                 </li>
                 <li>
                   Jika belum dibayar, centang{" "}
@@ -146,10 +147,11 @@ export function UsageGuide({ role }: { role: Role }) {
               <p className="guide-note">
                 Dari kalkulator, tombol <strong>Gunakan untuk pembelian</strong>{" "}
                 memakai angka yang sedang Anda edit. Periksa jumlah yang
-                benar-benar dibeli hari ini, hapus baris yang tidak dibeli, dan
-                sesuaikan biaya aktual. Jumlah 30 siklus bulanan tidak
-                menggandakan pembelian. Stok lama tetap ada; pembelian baru
-                menambah persediaan.
+                benar-benar dibeli hari ini dan sesuaikan biaya aktual.
+                Kebutuhan 140 dengan sisa 20 menyarankan beli 120. Jika sisa
+                masih cukup, isi Beli hari ini 0: sisa tetap dicatat tanpa
+                pembayaran. Jangan hapus baris jika sisanya ingin dicatat.
+                Jumlah siklus bulanan tidak menggandakan pembelian.
               </p>
               <p className="guide-note">
                 Harga acuan adalah patokan. Nilai persediaan mengikuti biaya
@@ -161,30 +163,18 @@ export function UsageGuide({ role }: { role: Role }) {
               id="produksi"
               number={2}
               title="Catat hasil produksi"
-              summary="Bahan terpakai berkurang dan stok produk siap kirim bertambah."
+              summary="Isi jumlah produk yang selesai dibuat dan siap dikirim."
               href="/production"
               action="Buka Produksi"
             >
               <ol>
                 <li>
-                  Pilih <strong>Tambah produksi</strong>. Isi tanggal dan jumlah
-                  setiap bahan yang benar-benar dipakai untuk batch ini.
+                  Pilih <strong>Tambah produksi</strong>, lalu isi tanggal
+                  produksi.
                 </li>
                 <li>
                   Tambahkan jenis produk hasil, jumlah aktual, serta tanggal{" "}
                   <strong>Layak jual sampai</strong>.
-                </li>
-                <li>
-                  Isi <strong>Alokasi total biaya SKU</strong>: total biaya
-                  untuk seluruh jumlah produk pada baris tersebut. Jumlah
-                  alokasi semua produk harus sama dengan biaya bahan terpakai
-                  ditambah biaya langsung batch.
-                </li>
-                <li>
-                  Biaya langsung tambahan diisi hanya untuk biaya tambahan yang
-                  dibayar sekarang. Biaya bahan yang sudah masuk pemakaian tidak
-                  ditambahkan lagi. Jika biaya belum pasti, tandai sebagai
-                  estimasi.
                 </li>
                 <li>
                   Klik <strong>Cek ulang → Simpan</strong>. Lihat hasilnya pada{" "}
@@ -192,9 +182,11 @@ export function UsageGuide({ role }: { role: Role }) {
                 </li>
               </ol>
               <p className="guide-example">
-                Contoh biaya per produk: membuat 300 Tahu Bakso dengan total
-                biaya Rp300.000 → alokasi Rp300.000, biaya per biji Rp1.000. Ini
-                contoh cara mengisi, bukan penetapan biaya usaha Anda.
+                Contoh: membuat 300 Tahu Bakso → catat jumlah 300. Stok siap
+                bertambah 300 dan dapat dipilih saat pengiriman. Ini belum
+                menjadi penjualan atau uang masuk. Pemakaian bahan diketahui
+                saat Anda mencatat sisa sebelum belanja berikutnya; biaya tidak
+                dibagi per produk.
               </p>
               <p className="guide-note">
                 <Link href="/production/calculator">Kalkulator produksi</Link>{" "}
@@ -350,8 +342,9 @@ export function UsageGuide({ role }: { role: Role }) {
                 <li>
                   Periksa kas/rekening di{" "}
                   <Link href="/finance/transactions">Transaksi</Link> dan hasil
-                  usaha di <Link href="/reports">Laporan</Link>. Laba bisa masih
-                  sementara jika laporan lapak atau biaya belum lengkap.
+                  usaha di <Link href="/reports">Laporan</Link>. Untuk produksi
+                  berdasarkan jumlah, gunakan omzet dan arus kas aktual. Laba
+                  per produk tidak dihitung karena biaya tidak dirinci.
                 </li>
               </ol>
               <p className="guide-note">
@@ -397,13 +390,12 @@ export function UsageGuide({ role }: { role: Role }) {
             </p>
           </details>
           <details>
-            <summary>Apa itu lot dan biaya SKU?</summary>
+            <summary>Apa itu lot produk?</summary>
             <p>
-              Lot adalah kelompok hasil produksi dengan biaya dan batas layak
-              jual yang sama. SKU adalah jenis produk. Alokasi total biaya SKU
-              berarti biaya produksi total untuk seluruh jumlah satu jenis
-              produk, bukan harga jual atau biaya per biji. Biaya bersama dibagi
-              berdasarkan pemakaian yang dapat dipertanggungjawabkan.
+              Lot adalah kelompok hasil produksi yang bisa ditelusuri dari
+              produksi, pengiriman hingga retur. Pilih lot yang masih memiliki
+              stok siap dan belum melewati batas layak jual. Produksi baru cukup
+              mencatat jumlah; Anda tidak perlu mengalokasikan biaya per produk.
             </p>
           </details>
           {owner && (

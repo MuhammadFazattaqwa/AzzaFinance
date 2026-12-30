@@ -20,6 +20,11 @@ import { completeReport } from "@/features/settlements/complete-report";
 import { PaymentButton } from "@/features/recurring/payment-dialog";
 import { RuleButton } from "@/features/recurring/rule-dialog";
 import { openingMaterialCorrection } from "@/features/materials/opening-correction";
+import {
+  buildCountedPurchase,
+  preparePurchasePlan,
+  updatePurchasePlan,
+} from "@/features/materials/replenishment";
 type Option = { value: string; label: string };
 type Field = {
   key: string;
@@ -325,7 +330,7 @@ export function formConfig(
     },
     purchase: {
       title: "Catat pembelian bahan",
-      hint: "Nominal per baris adalah total pembelian beserta biaya terkait. Pembelian kredit tidak mengurangi kas.",
+      hint: "Isi sisa fisik sebelum belanja dan jumlah beli hari ini. Jika tidak membeli, isi jumlah beli 0. Nominal per baris hanya untuk pembelian baru; pembelian kredit tidak mengurangi kas.",
       fields: [
         date,
         check("credit", "Pembelian kredit / belum dibayar"),
@@ -339,15 +344,9 @@ export function formConfig(
       ],
     },
     production: {
-      title: "Posting produksi",
-      hint: "Biaya bahan mengikuti rata-rata stok. Alokasi biaya seluruh hasil harus sama dengan biaya bahan + biaya langsung.",
-      fields: [
-        date,
-        m("directCost", "Biaya langsung tambahan, dibayar sekarang (Rp)"),
-        sel("accountId", "Akun biaya langsung", accounts, true),
-        check("estimated", "Biaya batch masih estimasi"),
-        note,
-      ],
+      title: "Catat hasil produksi",
+      hint: "Catat jumlah produk yang selesai dibuat dan siap dikirim. Sisa bahan diperiksa saat pembelian berikutnya.",
+      fields: [date, note],
     },
     delivery: {
       title: "Buat pengiriman",
@@ -674,6 +673,10 @@ export function CommandEditor({
 }) {
   const config = formConfig(kind, s, initial),
     key = useRef(crypto.randomUUID());
+  const checkRemainders =
+    kind === "purchase" && initial.checkRemainders !== false;
+  const hasTemplateTarget =
+    kind === "purchase" && typeof initial.templateTitle === "string";
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     Object.fromEntries(
       config.fields.map((f) => [
@@ -688,9 +691,14 @@ export function CommandEditor({
       ]),
     ),
   );
-  const [lines, setLines] = useState<Line[]>(
-      (initial.inputs ?? initial.lines ?? [{}]) as Line[],
-    ),
+  const [lines, setLines] = useState<Line[]>(() => {
+      const prepared = (initial.purchasePlan ??
+        initial.inputs ??
+        initial.lines ?? [{}]) as Line[];
+      return checkRemainders
+        ? preparePurchasePlan(s, prepared, hasTemplateTarget)
+        : prepared;
+    }),
     [outputs, setOutputs] = useState<Line[]>(
       (initial.outputs ?? [{}]) as Line[],
     ),
@@ -928,19 +936,26 @@ export function CommandEditor({
                     setItems(
                       items.map((l, j) =>
                         i === j
-                          ? {
-                              ...l,
-                              [f.key]: v as string | number | boolean,
-                              ...(product
-                                ? {
-                                    price:
-                                      kind === "delivery"
-                                        ? (outlet?.prices[product.id] ??
-                                          product.price)
-                                        : product.price,
-                                  }
-                                : {}),
-                            }
+                          ? checkRemainders
+                            ? updatePurchasePlan(
+                                s,
+                                l,
+                                f.key,
+                                v as string | number | boolean,
+                              )
+                            : {
+                                ...l,
+                                [f.key]: v as string | number | boolean,
+                                ...(product
+                                  ? {
+                                      price:
+                                        kind === "delivery"
+                                          ? (outlet?.prices[product.id] ??
+                                            product.price)
+                                          : product.price,
+                                    }
+                                  : {}),
+                              }
                           : l,
                       ),
                     );
@@ -980,13 +995,21 @@ export function CommandEditor({
       type: "select",
       options: s.materials.map((m) => ({
         value: m.id,
-        label: `${m.name} (${m.unit}) · stok ${number(m.qty)}`,
+        label: `${m.name} (${m.unit}) · tercatat ${number(m.qty)}`,
       })),
     },
-    { key: "qty", label: "Jumlah dalam satuan bahan" },
+    ...(hasTemplateTarget
+      ? [{ key: "targetQty", label: "Kebutuhan sesuai template" }]
+      : []),
+    ...(checkRemainders
+      ? [{ key: "remainingQty", label: "Sisa sebelum belanja" }]
+      : []),
+    {
+      key: "qty",
+      label: checkRemainders ? "Beli hari ini" : "Jumlah dalam satuan bahan",
+    },
     { key: "amount", label: "Total biaya baris (Rp)", type: "number" },
   ];
-  const inputFields: Field[] = purchaseFields.slice(0, 2);
   const templateMaterialFields: Field[] = [
     { key: "name", label: "Nama bahan" },
     { key: "unit", label: "Satuan stok" },
@@ -1006,7 +1029,6 @@ export function CommandEditor({
         .map((p) => ({ value: p.id, label: `${p.name} (${p.unit})` })),
     },
     { key: "qty", label: "Hasil aktual (unit jual)", type: "number" },
-    { key: "cost", label: "Alokasi total biaya SKU (Rp)", type: "number" },
     {
       key: "expiresOn",
       label: "Layak jual sampai",
@@ -1066,11 +1088,19 @@ export function CommandEditor({
       else delete c.deduction;
     }
     if (kind === "purchase") c.lines = asLines(lines, purchaseFields);
+    if (checkRemainders)
+      Object.assign(c, buildCountedPurchase(s, lines), {
+        purchasePlan: lines,
+        checkRemainders: true,
+      });
     if (kind === "purchase") delete c.supplier;
     if (kind === "templateMaterials")
       c.items = asLines(lines, templateMaterialFields);
     if (kind === "production") {
-      c.inputs = asLines(lines, inputFields);
+      c.quantityOnly = true;
+      c.inputs = [];
+      c.directCost = 0;
+      c.estimated = true;
       c.outputs = asLines(outputs, outputFields);
     }
     if (kind === "delivery" || kind === "directSale")
@@ -1102,13 +1132,6 @@ export function CommandEditor({
             : Number(values[factor]);
     return c;
   }
-  let materialPreview = 0;
-  for (const line of lines) {
-    const m = s.materials.find((x) => x.id === line.materialId);
-    if (m && Number(m.qty) > 0 && line.qty)
-      materialPreview += round(exact(m.value).mul(String(line.qty)).div(m.qty));
-  }
-  const totalOutput = outputs.reduce((n, l) => n + Number(l.cost || 0), 0);
   const revenuePreview =
     delivery?.lines.reduce(
       (n, l) => n + Number(dispositions[l.id]?.sold ?? 0) * l.price,
@@ -1117,6 +1140,16 @@ export function CommandEditor({
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (stockUnavailable || materialsUnavailable) return;
+    if (checkRemainders) {
+      try {
+        buildCountedPurchase(s, lines);
+      } catch (error) {
+        setError(
+          error instanceof Error ? error.message : "Periksa isian sisa bahan.",
+        );
+        return;
+      }
+    }
     if (!review) {
       setReview(true);
       return;
@@ -1252,9 +1285,10 @@ export function CommandEditor({
                   <div>
                     <strong>Dari template: {initial.templateTitle}</strong>
                     <p>
-                      Periksa jumlah yang dibeli hari ini, satuan stok, dan
-                      total biaya aktual. Hapus bahan yang tidak dibeli. Pilih
-                      tanggal dan sumber dana sebelum menyimpan.
+                      Isi sisa sebelum belanja. Beli hari ini dihitung dari
+                      kebutuhan dikurangi sisa, dan tetap bisa diubah. Jika
+                      tidak belanja, isi Beli hari ini 0; sisa tetap disimpan.
+                      Periksa satuan, tanggal dan sumber dana.
                     </p>
                     {Array.isArray(initial.templateWarnings) &&
                       initial.templateWarnings.length > 0 && (
@@ -1450,34 +1484,16 @@ export function CommandEditor({
               lineEditor("Bahan dibeli", lines, setLines, purchaseFields)}
             {kind === "production" && (
               <>
-                {lineEditor("Pemakaian bahan", lines, setLines, inputFields)}
                 {lineEditor(
-                  "Hasil & alokasi biaya",
+                  "Produk yang selesai dibuat",
                   outputs,
                   setOutputs,
                   outputFields,
                 )}
-                <div className="posting-preview">
-                  <span>
-                    Biaya bahan + langsung
-                    <strong>
-                      {rupiah(materialPreview + Number(values.directCost || 0))}
-                    </strong>
-                  </span>
-                  <span>
-                    Alokasi produk<strong>{rupiah(totalOutput)}</strong>
-                  </span>
-                  <span>
-                    Selisih alokasi
-                    <strong>
-                      {rupiah(
-                        totalOutput -
-                          materialPreview -
-                          Number(values.directCost || 0),
-                      )}
-                    </strong>
-                  </span>
-                </div>
+                <p className="inline-note">
+                  Jumlah ini menjadi stok produk siap kirim. Sisa bahan dicatat
+                  saat belanja berikutnya; biaya tidak dibagi ke tiap produk.
+                </p>
               </>
             )}
             {needsStock &&
@@ -1675,7 +1691,12 @@ export function CommandEditor({
                       <dt>Total pembelian</dt>
                       <dd>
                         {rupiah(
-                          sum(lines.map((line) => Number(line.amount) || 0)),
+                          sum(
+                            (checkRemainders
+                              ? buildCountedPurchase(s, lines).lines
+                              : lines
+                            ).map((line) => Number(line.amount) || 0),
+                          ),
                         )}
                       </dd>
                     </div>

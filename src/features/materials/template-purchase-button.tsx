@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { State } from "@/lib/domain/types";
 import { estimateSchema } from "@/features/production/estimate";
 import {
-  purchaseFromTemplate,
+  replenishmentFromTemplate,
   missingTemplateMaterials,
 } from "./template-purchase";
 
@@ -19,10 +19,10 @@ export function TemplatePurchaseButton({
   template: unknown;
   label?: string;
 }) {
-  let initial: ReturnType<typeof purchaseFromTemplate>;
+  let initial: ReturnType<typeof replenishmentFromTemplate>;
   let missing: ReturnType<typeof missingTemplateMaterials>;
   try {
-    initial = purchaseFromTemplate(state, template);
+    initial = replenishmentFromTemplate(state, template);
     missing = missingTemplateMaterials(state, template);
   } catch {
     return (

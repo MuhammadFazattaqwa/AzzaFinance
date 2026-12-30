@@ -126,7 +126,7 @@ for (const calculator of [false, true])
       ).toBeVisible();
       await expect(rows).toHaveCount(9);
       await expect(
-        rows.nth(0).getByLabel("Jumlah dalam satuan bahan", { exact: true }),
+        rows.nth(0).getByLabel("Beli hari ini", { exact: true }),
       ).toHaveValue(calculator ? "200" : "150");
       await expect(
         rows.nth(0).getByLabel("Total biaya baris (Rp)", { exact: true }),
@@ -136,7 +136,7 @@ for (const calculator of [false, true])
       if (calculator) return;
       await rows
         .nth(0)
-        .getByLabel("Jumlah dalam satuan bahan", { exact: true })
+        .getByLabel("Beli hari ini", { exact: true })
         .fill("100");
       await rows
         .nth(0)

@@ -6,7 +6,7 @@ import { number, rupiah } from "@/lib/formatting";
 
 const columns: TableColumn[] = [
   { label: "Bahan", width: "26%" },
-  { label: "Stok tersedia", align: "right", width: "14%" },
+  { label: "Stok tercatat", align: "right", width: "14%" },
   { label: "Harga acuan", align: "right", width: "16%" },
   { label: "Biaya rata-rata", align: "right", width: "16%" },
   { label: "Nilai persediaan", align: "right", width: "18%" },
@@ -83,7 +83,7 @@ export function MaterialInventory({
                 <div>
                   <h3>{material.name}</h3>
                   <p>
-                    <span className="subtle">Stok</span> {stock}
+                    <span className="subtle">Tercatat</span> {stock}
                   </p>
                 </div>
                 {action}

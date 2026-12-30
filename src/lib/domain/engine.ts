@@ -34,6 +34,7 @@ import {
   openingHistoryMatches,
 } from "@/features/materials/opening-correction";
 import { normalizedCatalogName } from "@/features/production/owner-catalog";
+import { countMaterialUse } from "@/features/materials/replenishment";
 
 export { assert, DomainError } from "./errors";
 function find<T extends { id: string }>(items: T[], id: string) {
@@ -776,6 +777,45 @@ export function execute(
       break;
     }
     case "purchase": {
+      assert(
+        c.lines.length > 0 || Boolean(c.materialCounts?.length),
+        "Isi pembelian atau hasil pemeriksaan sisa bahan.",
+      );
+      if (c.materialCounts) {
+        assert(
+          new Set(c.materialCounts.map((item) => item.materialId)).size ===
+            c.materialCounts.length,
+          "Bahan pemeriksaan sisa tidak boleh ganda.",
+        );
+        for (const count of c.materialCounts) {
+          const material = find(s.materials, count.materialId);
+          assert(
+            exact(material.qty).eq(count.expectedQty) &&
+              material.value === count.expectedValue &&
+              material.lastCountSource === count.expectedCountSource,
+            `Stok ${material.name} berubah. Muat ulang sebelum menyimpan sisa.`,
+          );
+          assert(
+            openingHistoryMatches(s, material.id),
+            `Saldo dan riwayat ${material.name} tidak cocok. Periksa riwayat terlebih dahulu.`,
+          );
+          assert(
+            (!material.lastCountedAt || c.date >= material.lastCountedAt) &&
+              !s.movements.some(
+                (move) =>
+                  move.itemType === "material" &&
+                  move.itemId === material.id &&
+                  move.date > c.date,
+              ),
+            `Tanggal pengecekan ${material.name} tidak boleh mendahului riwayat stok terakhir.`,
+          );
+          const use = countMaterialUse(material, count.remainingQty);
+          material.qty = use.remainingQty;
+          material.value = use.remainingValue;
+          material.lastCountedAt = c.date;
+          material.lastCountSource = source;
+        }
+      }
       const total = sum(c.lines.map((l) => l.amount));
       const description = c.supplier
         ? `Pembelian bahan · ${c.supplier}`
@@ -785,15 +825,16 @@ export function execute(
         m.qty = exact(m.qty).plus(line.qty).toFixed();
         m.value += line.amount;
       }
-      s.purchases.push({
-        id: source,
-        date: c.date,
-        ...(c.supplier ? { supplier: c.supplier } : {}),
-        lines: c.lines,
-        total,
-        credit: c.credit,
-      });
-      if (c.credit)
+      if (c.lines.length)
+        s.purchases.push({
+          id: source,
+          date: c.date,
+          ...(c.supplier ? { supplier: c.supplier } : {}),
+          lines: c.lines,
+          total,
+          credit: c.credit,
+        });
+      if (c.credit && total > 0)
         s.debts.push({
           id: uid(),
           creditor: c.supplier || description,
@@ -811,7 +852,7 @@ export function execute(
           terms: "Pembelian kredit — ketentuan perlu dikonfirmasi",
           source,
         });
-      else {
+      else if (total > 0) {
         assert(c.accountId, "Pilih akun pembayaran.");
         ledger(s, source, c.date, c.accountId, -total, "purchase", description);
       }
@@ -829,6 +870,21 @@ export function execute(
       break;
     }
     case "production": {
+      if (c.quantityOnly)
+        assert(
+          c.inputs.length === 0 &&
+            c.directCost === 0 &&
+            c.outputs.every(
+              (output) => output.cost === undefined || output.cost === 0,
+            ),
+          "Produksi jumlah saja tidak memakai isian bahan atau biaya.",
+        );
+      else
+        assert(
+          c.inputs.length > 0 &&
+            c.outputs.every((output) => output.cost !== undefined),
+          "Lengkapi bahan dan alokasi biaya produksi.",
+        );
       const inputs = c.inputs.map((line) => {
         const m = find(s.materials, line.materialId);
         assert(exact(m.qty).gte(line.qty), `Stok ${m.name} tidak mencukupi.`);
@@ -841,7 +897,7 @@ export function execute(
       });
       const totalCost = sum(inputs.map((i) => i.cost)) + c.directCost;
       assert(
-        sum(c.outputs.map((o) => o.cost)) === totalCost,
+        sum(c.outputs.map((o) => o.cost ?? 0)) === totalCost,
         "Total alokasi biaya produk harus sama dengan biaya batch.",
       );
       const lotIds = c.outputs.map((o) => {
@@ -857,10 +913,11 @@ export function execute(
           productId: o.productId,
           qty: o.qty,
           ready: o.qty,
-          totalCost: o.cost,
+          totalCost: o.cost ?? 0,
           disposed: 0,
           disposedCost: 0,
-          estimated: c.estimated,
+          estimated: Boolean(c.quantityOnly) || c.estimated,
+          ...(c.quantityOnly ? { uncosted: true } : {}),
           expiresOn: o.expiresOn,
         });
         return id;
@@ -884,7 +941,8 @@ export function execute(
         inputs,
         directCost: c.directCost,
         totalCost,
-        estimated: c.estimated,
+        estimated: Boolean(c.quantityOnly) || c.estimated,
+        ...(c.quantityOnly ? { uncosted: true } : {}),
         lotIds,
       });
       if (c.planId) {
@@ -959,6 +1017,7 @@ export function execute(
             amount: round(exact(l.sold).mul(dl.price)),
             cost: consumeLotCost(lot, l.sold),
             estimated: lot.estimated,
+            ...(lot.uncosted ? { uncosted: true } : {}),
           });
         if (l.damaged)
           s.losses.push({
@@ -968,6 +1027,7 @@ export function execute(
             lotId: lot.id,
             qty: l.damaged,
             cost: consumeLotCost(lot, l.damaged),
+            ...(lot.uncosted ? { uncosted: true } : {}),
           });
         lot.ready += l.returned;
         dl.sold += l.sold;
@@ -1375,6 +1435,7 @@ export function execute(
           amount,
           cost: consumeLotCost(lot, l.qty),
           estimated: lot.estimated,
+          ...(lot.uncosted ? { uncosted: true } : {}),
         });
       }
       assert(
@@ -1427,6 +1488,18 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...(c.type === "purchase" && c.materialCounts
+      ? {
+          materialCount: {
+            items: c.materialCounts.map((count) =>
+              countMaterialUse(
+                find(previous.materials, count.materialId),
+                count.remainingQty,
+              ),
+            ),
+          },
+        }
+      : {}),
     ...(c.type === "openingMaterial" && c.correctSourceId
       ? {
           openingCorrection: {
@@ -1490,6 +1563,10 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
         qty: String(qty),
         cost,
         ...(reversalOf ? { reversalOf } : {}),
+        ...(itemType === "product" &&
+        s.lots.find((lot) => lot.id === lotId)?.uncosted
+          ? { uncosted: true }
+          : {}),
       });
   };
   if (c.type === "openingMaterial") {
@@ -1559,6 +1636,22 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
         c.value,
       );
   }
+  if (c.type === "purchase" && c.materialCounts)
+    for (const count of c.materialCounts) {
+      const use = countMaterialUse(
+        find(before.materials, count.materialId),
+        count.remainingQty,
+      );
+      move(
+        "material",
+        count.materialId,
+        "",
+        "warehouse",
+        "material_use",
+        use.usedQty,
+        use.usedCost,
+      );
+    }
   if (c.type === "purchase")
     for (const l of c.lines)
       move(

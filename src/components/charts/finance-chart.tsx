@@ -24,18 +24,26 @@ export function FinanceChart({
   revenue,
   profit,
   provisional,
+  profitKnown = true,
 }: {
   data: Point[];
   revenue: number;
   profit: number;
   provisional: boolean;
+  profitKnown?: boolean;
 }) {
   const [tab, setTab] = useState("sales");
   return (
     <section className="panel chart-panel">
       <div className="panel-header">
         <div>
-          <h2>{tab === "sales" ? "Omzet & laba" : "Arus kas"}</h2>
+          <h2>
+            {tab === "sales"
+              ? profitKnown
+                ? "Omzet & laba"
+                : "Omzet penjualan"
+              : "Arus kas"}
+          </h2>
           <span className="subtle">
             {tab === "sales"
               ? "Berdasarkan tanggal penjualan"
@@ -67,14 +75,20 @@ export function FinanceChart({
         </div>
         <div>
           <small>
-            {tab === "sales"
-              ? `Laba ${provisional ? "provisional" : "internal"}`
-              : "Uang keluar eksternal"}
+            {tab === "sales" && !profitKnown
+              ? "Biaya per produk"
+              : tab === "sales"
+                ? `Laba ${provisional ? "provisional" : "internal"}`
+                : "Uang keluar eksternal"}
           </small>
           <strong>
-            {rupiah(
-              tab === "sales" ? profit : data.reduce((n, p) => n + p.keluar, 0),
-            )}
+            {tab === "sales" && !profitKnown
+              ? "Tidak dirinci"
+              : rupiah(
+                  tab === "sales"
+                    ? profit
+                    : data.reduce((n, p) => n + p.keluar, 0),
+                )}
           </strong>
         </div>
       </div>
@@ -132,15 +146,17 @@ export function FinanceChart({
                 maxBarSize={34}
               />
               {tab === "sales" ? (
-                <Line
-                  isAnimationActive={false}
-                  dataKey="laba"
-                  name="Laba internal"
-                  type="linear"
-                  stroke="var(--chart-secondary)"
-                  strokeWidth={2.5}
-                  dot={{ r: 3, fill: "var(--chart-secondary)" }}
-                />
+                profitKnown ? (
+                  <Line
+                    isAnimationActive={false}
+                    dataKey="laba"
+                    name="Laba internal"
+                    type="linear"
+                    stroke="var(--chart-secondary)"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "var(--chart-secondary)" }}
+                  />
+                ) : null
               ) : (
                 <Bar
                   isAnimationActive={false}
@@ -164,10 +180,12 @@ export function FinanceChart({
           <i className="legend lime" />
           {tab === "sales" ? "Omzet aktual" : "Kas masuk"}
         </span>
-        <span>
-          <i className={`legend ${tab === "sales" ? "blue" : "slate"}`} />
-          {tab === "sales" ? "Laba internal" : "Kas keluar"}
-        </span>
+        {(tab !== "sales" || profitKnown) && (
+          <span>
+            <i className={`legend ${tab === "sales" ? "blue" : "slate"}`} />
+            {tab === "sales" ? "Laba internal" : "Kas keluar"}
+          </span>
+        )}
         <Link href="/reports">Lihat laporan →</Link>
       </div>
     </section>
