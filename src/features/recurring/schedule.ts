@@ -1,5 +1,6 @@
 import type { RecurringRule, State } from "@/lib/domain/types";
 import { addDays, dateLabel } from "@/lib/formatting";
+import { skippedOnHoliday } from "@/features/holidays/service";
 
 export const weekdays = [
   "Minggu",
@@ -109,12 +110,18 @@ export function recurringAgenda(s: State, from: string, to: string) {
         (c) => c.ruleId === rule.id && c.date === date,
       );
       if (!charge && !dueOn(rule, date)) continue;
-      const attendance = rule.attendanceRequired
-        ? (s.attendance.find((a) => a.ruleId === rule.id && a.date === date)
-            ?.status ?? "unknown")
-        : "none";
+      const skipped = skippedOnHoliday(s, rule.id, date);
+      const attendance =
+        rule.attendanceRequired && skipped
+          ? "absent"
+          : rule.attendanceRequired
+            ? (s.attendance.find((a) => a.ruleId === rule.id && a.date === date)
+                ?.status ?? "unknown")
+            : "none";
       const amount =
-          attendance === "absent" ? 0 : (charge?.amount ?? rule.amount),
+          skipped || attendance === "absent"
+            ? 0
+            : (charge?.amount ?? rule.amount),
         paid = paidFor(s, rule.id, date);
       rows.push({
         rule,
@@ -148,7 +155,10 @@ export function recurringBudget(s: State, date: string, horizon: number) {
           (a) => a.ruleId === rule.id && a.date === charge.date,
         )?.status ?? "unknown")
       : "none";
-    const amount = attendance === "absent" ? 0 : charge.amount,
+    const amount =
+        skippedOnHoliday(s, rule.id, charge.date) || attendance === "absent"
+          ? 0
+          : charge.amount,
       paid = paidFor(s, rule.id, charge.date);
     if (amount > paid)
       agenda.push({

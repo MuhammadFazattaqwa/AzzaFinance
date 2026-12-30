@@ -61,6 +61,11 @@ import { RecurringPage } from "./recurring/recurring-page";
 import { recurringBudget } from "./recurring/schedule";
 import { receiptDeductionCorrectionInput } from "./settlements/outlet-deduction";
 import { z } from "zod";
+import {
+  OrdersPage,
+  OrderDetail,
+  DistributionTabs,
+} from "./orders/orders-page";
 const titles: Record<string, [string, string, string, string]> = {
   products: [
     "Produk",
@@ -237,6 +242,8 @@ export function Workspace({
       );
     return <RecurringPage state={s} date={date.data} />;
   }
+  if (path === "distribution" && query.tab === "orders")
+    return <OrdersPage state={s} query={query} />;
   const detail = path.match(
     /^(outlets|distribution|production|finance\/debts)\/([^/]+)$/,
   );
@@ -1178,6 +1185,7 @@ export function Workspace({
         )}
       </PageHeader>
       <div className="module-content">
+        {path === "distribution" && <DistributionTabs />}
         {s.drafts.some(
           (d) =>
             d.status === "draft" &&
@@ -1274,6 +1282,10 @@ export function actionLabel(action: string) {
   return (
     (
       {
+        order: "Pesanan tambahan",
+        orderCancel: "Pembatalan sisa pesanan",
+        holiday: "Hari libur",
+        holidayCancel: "Pembatalan hari libur",
         product: "Katalog produk",
         material: "Bahan baku",
         templateMaterials: "Pendaftaran bahan template",
@@ -1822,8 +1834,10 @@ function RecordDetail({
     debt = s.debts.find((d) => d.id === id),
     run = s.runs.find((r) => r.id === id),
     op = s.operations.find((o) => o.id === id);
+  const order = s.orders?.find((o) => o.id === id);
+  if (order) return <OrderDetail state={s} order={order} />;
   const exists =
-    collections.some((k) => s[k].some((r) => r.id === id)) ||
+    collections.some((k) => s[k]?.some((r) => r.id === id)) ||
     s.ledger.some((e) => e.source === id) ||
     s.sales.some((x) => x.source === id) ||
     s.movements.some((move) => move.source === id);

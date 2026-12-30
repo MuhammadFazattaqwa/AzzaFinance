@@ -5,6 +5,8 @@ try {
     db.from("businesses").select("id").limit(1),
     db.from("recurring_rules").select("id,debt_id").limit(1),
     db.from("debt_payments").select("id,recurring_payment_id").limit(1),
+    db.from("customer_orders").select("id").limit(1),
+    db.from("business_holidays").select("id").limit(1),
   ]);
   if (checks.some((r) => r.error))
     throw new Error(

@@ -11,6 +11,9 @@ import { frequencyLabel } from "./policy";
 import { recurringBudget, scheduleDescription } from "./schedule";
 import { PaymentButton } from "./payment-dialog";
 import { debtBalance } from "@/lib/domain/finance";
+import { HolidayButton } from "@/features/holidays/holiday-editor";
+import { HolidayList } from "@/features/holidays/holiday-list";
+import { holidayOn, skippedOnHoliday } from "@/features/holidays/service";
 
 export function RecurringPage({
   state: s,
@@ -36,6 +39,7 @@ export function RecurringPage({
         title="Tanggungan rutin"
         description="Jadwal, pembayaran, dan utang dalam satu catatan."
       >
+        {Array.isArray(s.holidays) && <HolidayButton state={s} />}
         <CommandButton
           kind="recurringRule"
           state={s}
@@ -43,6 +47,13 @@ export function RecurringPage({
         />
       </PageHeader>
       <div className="module-content recurring-workspace">
+        {holidayOn(s, date) && (
+          <div className="alert alert-info">
+            Libur: {holidayOn(s, date)!.reason}. Hanya tanggungan yang dipilih
+            yang ditiadakan; tanggungan lain tetap berjalan.
+          </div>
+        )}
+        <HolidayList state={s} />
         {!s.recurringRules.length ? (
           <section className="panel recurring-empty">
             <h2>Mulai dari daftar tanggungan Anda</h2>
@@ -192,12 +203,19 @@ export function RecurringPage({
                           </div>
                           <div className="commitment-amount">
                             <strong>
-                              {rupiah(due?.remaining ?? rule.amount)}
+                              {rupiah(
+                                due?.remaining ??
+                                  (skippedOnHoliday(s, rule.id, date)
+                                    ? 0
+                                    : rule.amount),
+                              )}
                             </strong>
                             <small>
                               {due
                                 ? `Untuk ${dateLabel(due.date)}`
-                                : "Sesuai jadwal"}
+                                : skippedOnHoliday(s, rule.id, date)
+                                  ? "Ditiadakan · libur"
+                                  : "Sesuai jadwal"}
                             </small>
                           </div>
                           <div className="commitment-actions">

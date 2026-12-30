@@ -71,6 +71,7 @@ export type Lot = Entity & {
   expiresOn: string;
 };
 export type Delivery = Entity & {
+  orderId?: string;
   date: string;
   outletId: string;
   note: string;
@@ -98,6 +99,7 @@ export type Reconciliation = Entity & {
   }[];
 };
 export type Sale = Entity & {
+  orderId?: string;
   uncosted?: boolean;
   source: string;
   date: string;
@@ -260,6 +262,7 @@ export type PriorityRun = Entity & {
       charges: RecurringCharge[];
       payments: RecurringPayment[];
       attendance: Attendance[];
+      holidays?: BusinessHoliday[];
     };
     plans?: Plan[];
     pockets?: Pocket[];
@@ -352,6 +355,8 @@ export type OffsetAllocation = Entity & {
   amount: number;
 };
 export type State = {
+  orders: CustomerOrder[];
+  holidays: BusinessHoliday[];
   businessId: string;
   businessName: string;
   revision: number;
@@ -414,6 +419,8 @@ export type State = {
   }[];
 };
 export const collections = [
+  "orders",
+  "holidays",
   "products",
   "materials",
   "outlets",
@@ -445,6 +452,26 @@ export const collections = [
   "offsets",
   "offsetAllocations",
 ] as const;
+export type CustomerOrder = Entity & {
+  fulfillment?: "sale";
+  date: string;
+  dueDate: string;
+  kind: "outlet" | "direct";
+  outletId: string;
+  customer: string;
+  note: string;
+  status: "open" | "cancelled";
+  cancelledOn?: string;
+  cancelReason?: string;
+  lines: { productId: string; qty: number; price: number }[];
+};
+export type BusinessHoliday = Entity & {
+  from: string;
+  to: string;
+  reason: string;
+  skippedRuleIds: string[];
+  status: "active" | "cancelled";
+};
 export function emptyState(businessId: string): State {
   const data = Object.fromEntries(collections.map((k) => [k, []]));
   return {

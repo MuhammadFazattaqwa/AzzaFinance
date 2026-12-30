@@ -7,6 +7,7 @@ import {
 } from "@/lib/domain/finance";
 import { dueOn, paidFor } from "@/features/recurring/schedule";
 import { assert } from "@/lib/domain/errors";
+import { skippedOnHoliday } from "@/features/holidays/service";
 
 export function suggestedOutletDeduction(
   state: State,
@@ -20,6 +21,7 @@ export function suggestedOutletDeduction(
     .filter(
       (rule) =>
         rule.status === "active" &&
+        !skippedOnHoliday(state, rule.id, date) &&
         rule.method === "outlet_offset" &&
         rule.outletId === outletId &&
         (!ruleId || rule.id === ruleId),

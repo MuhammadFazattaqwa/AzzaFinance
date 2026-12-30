@@ -96,6 +96,14 @@ Kolom **Belum dialokasikan** menunjukkan kas yang belum dikaitkan ke tagihan pen
 - Nilai ketetapan dapat disesuaikan oleh pemilik dengan jejak audit; pembayaran yang sudah dicatat mempertahankan snapshot nominal kejadian.
 - Ketika saldo utang terkonfirmasi habis dibayar, utang dan tanggungan otomatis lunas bersama. Jadwal aktif berhenti dan tanggungan berpindah ke arsip **Tanggungan lunas**. Untuk saldo yang belum diketahui, pemilik mengonfirmasi lunas secara manual setelah sisa pembayaran tercatat selesai. Emy, arisan, dan belanja tetap berkelanjutan.
 
+## Hari libur usaha
+
+Pilih **Tanggungan rutin → Tandai libur**. Isi tanggal mulai/akhir (boleh direncanakan), alasan, dan centang tanggungan yang **tidak dibayar** pada rentang itu. Tidak ada tanggungan yang otomatis dicentang. Contoh: centang Emy dan belanja untuk libur Tahun Baru; arisan dan cicilan yang tidak dicentang tetap berjalan. Jika Mama Titik ikut dicentang, potongan otomatis tidak ditawarkan untuk tanggal libur tersebut.
+
+Pilihan ini melewati kejadian jadwal yang dipilih, bukan menandai utang lunas. Saldo pokok/bunga/biaya tetap, tidak ada kas yang keluar, tanggal jatuh tempo tidak digeser, dan jadwal normal kembali sesudah rentang libur. Hari sebelumnya yang belum dibayar tetap dicadangkan. Emy yang dipilih libur ditampilkan Rp0/tidak masuk; ubah pilihan libur sebelum mencatat hadir atau membayar tanggal itu.
+
+Sistem menolak peniadaan tanggungan yang sudah dibayar, rentang libur bertumpuk, dan perubahan pada periode terkunci. Buka **Hari libur → Ubah libur** untuk memperbaiki rentang/pilihan, atau **Batalkan libur** jika usaha jadi buka. Pembatalan mengaktifkan kembali jadwal yang semula dilewati dan tetap menyimpan riwayat. Tidak ada pembayaran historis yang dihapus.
+
 ## Persistensi dan setup
 
 Penyimpanan aplikasi hanya Supabase. Ikuti [panduan setup](SUPABASE_SETUP.md), isi `.env.local`, terapkan seluruh migrasi, jalankan `npm.cmd run db:bootstrap`, lalu `npm.cmd run db:owner-setup`.

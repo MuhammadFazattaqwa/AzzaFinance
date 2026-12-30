@@ -41,6 +41,41 @@ const debtFields = {
   terms: note,
 };
 export const commandSchema = z.discriminatedUnion("type", [
+  z.object({
+    ...base,
+    type: z.literal("order"),
+    id: id.optional(),
+    dueDate: date,
+    kind: z.enum(["outlet", "direct"]),
+    outletId: z.union([id, z.literal("")]),
+    customer: note,
+    lines: z
+      .array(z.object({ productId: id, qty: quantity.min(1), price: money }))
+      .min(1)
+      .max(50),
+    note,
+  }),
+  z.object({
+    ...base,
+    type: z.literal("orderCancel"),
+    orderId: id,
+    reason: name,
+  }),
+  z.object({
+    ...base,
+    type: z.literal("holiday"),
+    id: id.optional(),
+    from: date,
+    to: date,
+    reason: name,
+    skippedRuleIds: z.array(id).max(100),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("holidayCancel"),
+    holidayId: id,
+    reason: name,
+  }),
   z.object({ ...base, type: z.literal("recurringImport") }),
   z.object({ ...base, type: z.literal("recurringDebtSync") }),
   z.object({
@@ -280,6 +315,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("delivery"),
+    orderId: id.optional(),
     outletId: id,
     note,
     lines: z
@@ -421,8 +457,10 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("directSale"),
+    orderId: id.optional(),
+    outletId: id.optional(),
     accountId: id.optional(),
-    customer: name,
+    customer: note,
     amountReceived: money,
     lines: z
       .array(z.object({ lotId: id, qty: quantity.min(1), price: money }))

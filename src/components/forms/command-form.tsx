@@ -29,6 +29,10 @@ import {
 } from "@/features/settlements/outlet-deduction";
 import { receiptNet } from "@/lib/domain/finance";
 import {
+  orderProgress,
+  prepareOrderFulfillment,
+} from "@/features/orders/service";
+import {
   buildDailyPurchase,
   prepareDailyPurchaseLines,
   updateDailyPurchaseLine,
@@ -112,6 +116,16 @@ export function formConfig(
     string,
     { title: string; fields: Field[]; hint: string }
   > = {
+    orderCancel: {
+      title: "Batalkan sisa pesanan",
+      hint: "Barang yang sudah diserahkan tetap tercatat. Pembatalan hanya menghentikan sisa pesanan, tanpa mengubah stok atau kas.",
+      fields: [date, t("reason", "Alasan pembatalan")],
+    },
+    holidayCancel: {
+      title: "Batalkan hari libur",
+      hint: "Jadwal tanggungan yang sebelumnya ditiadakan akan berlaku kembali. Riwayat pembayaran dan saldo utang tetap sama.",
+      fields: [date, t("reason", "Alasan pembatalan")],
+    },
     recurringImport: {
       title: "Terapkan ketetapan tanggungan",
       hint: "Menyimpan 17 ketetapan nominal dari pemilik. Harian setiap hari kalender; Emy hanya jika hadir; Mama Titik dipotong setoran. Tidak membuat pembayaran atau saldo utang rekaan. Jadwal mingguan/bulanan tetap belum ditentukan.",
@@ -629,7 +643,10 @@ export function formConfig(
         date,
         t("customer", "Nama pelanggan"),
         m("amountReceived", "Pembayaran diterima sekarang (Rp)"),
-        sel("accountId", "Akun penerima", accounts, true),
+        {
+          ...sel("accountId", "Akun penerima", accounts, true),
+          default: settlementAccount,
+        },
       ],
     },
   };
@@ -721,6 +738,8 @@ export function CommandEditor({
 }) {
   const config = formConfig(kind, s, initial),
     key = useRef(crypto.randomUUID());
+  const [orderId, setOrderId] = useState(String(initial.orderId ?? ""));
+  const selectedOrder = s.orders?.find((o) => o.id === orderId);
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     Object.fromEntries(
       config.fields.map((f) => [
@@ -832,7 +851,17 @@ export function CommandEditor({
     ((kind === "receipt" && field.key === "amount") ||
       (kind === "reconcile" && field.key === "receipt"))
       ? { ...field, label: "Setoran sebelum potongan (Rp)" }
-      : field,
+      : kind === "directSale" &&
+          selectedOrder?.kind === "outlet" &&
+          field.key === "customer"
+        ? {
+            ...field,
+            key: "outletId",
+            label: "Lapak pemesan",
+            type: "select" as const,
+            options: s.outlets.map((o) => ({ value: o.id, label: o.name })),
+          }
+        : field,
   );
   function set(key: string, value: unknown) {
     setError("");
@@ -941,6 +970,7 @@ export function CommandEditor({
         {f.type === "select" ? (
           <select
             id={inputId}
+            disabled={Boolean(selectedOrder) && f.key === "outletId"}
             aria-label={f.label}
             value={String(value ?? "")}
             required={!f.optional}
@@ -977,6 +1007,9 @@ export function CommandEditor({
         ) : (
           <input
             id={inputId}
+            readOnly={
+              Boolean(selectedOrder) && ["customer", "price"].includes(f.key)
+            }
             aria-label={f.label}
             type={f.type ?? "text"}
             inputMode={
@@ -1085,10 +1118,14 @@ export function CommandEditor({
                                 ...(product
                                   ? {
                                       price:
-                                        kind === "delivery"
+                                        selectedOrder?.lines.find(
+                                          (line) =>
+                                            line.productId === product.id,
+                                        )?.price ??
+                                        (kind === "delivery"
                                           ? (outlet?.prices[product.id] ??
                                             product.price)
-                                          : product.price,
+                                          : product.price),
                                     }
                                   : {}),
                               }
@@ -1250,6 +1287,18 @@ export function CommandEditor({
     }
     if (kind === "delivery" || kind === "directSale")
       c.lines = asLines(lines, stockFields);
+    if (kind === "delivery" || kind === "directSale") {
+      if (orderId) c.orderId = orderId;
+      else delete c.orderId;
+    }
+    if (kind === "directSale") {
+      if (
+        selectedOrder?.kind === "outlet" &&
+        selectedOrder.fulfillment === "sale"
+      )
+        c.outletId = selectedOrder.outletId;
+      else delete c.outletId;
+    }
     if (kind === "reconcile")
       c.lines = delivery?.lines
         .filter((l) => remainingQty(l) > 0)
@@ -1425,7 +1474,11 @@ export function CommandEditor({
     <>
       <div className="dialog-header">
         <div>
-          <Dialog.Title>{config.title}</Dialog.Title>
+          <Dialog.Title>
+            {selectedOrder?.fulfillment === "sale"
+              ? "Serahkan pesanan"
+              : config.title}
+          </Dialog.Title>
           <Dialog.Description id="command-description">
             Lengkapi data, lalu cek ulang sebelum menyimpan.
           </Dialog.Description>
@@ -1613,6 +1666,82 @@ export function CommandEditor({
                 field(f, values[f.key], (v) => set(f.key, v)),
               )}
             </div>
+            {(kind === "delivery" || kind === "directSale") &&
+              Array.isArray(s.orders) &&
+              (kind === "directSale" ||
+                s.orders.some(
+                  (o) =>
+                    o.kind === "outlet" &&
+                    o.fulfillment !== "sale" &&
+                    o.status === "open",
+                )) && (
+                <label className="form-field order-source">
+                  <span>Pesanan terkait · opsional</span>
+                  <select
+                    value={orderId}
+                    onChange={(e) => {
+                      const id = e.target.value,
+                        order = s.orders.find((o) => o.id === id);
+                      setOrderId(id);
+                      setReview(false);
+                      setError("");
+                      if (order) {
+                        setValues((v) => ({
+                          ...v,
+                          outletId: order.outletId,
+                          customer: order.customer,
+                          note: order.note,
+                        }));
+                        const prepared = prepareOrderFulfillment(
+                          s,
+                          order,
+                          String(values.date || today()),
+                        );
+                        setLines(prepared.length ? prepared : [{}]);
+                      }
+                    }}
+                  >
+                    <option value="">
+                      {kind === "delivery"
+                        ? "Pengiriman biasa"
+                        : "Penjualan tanpa pesanan"}
+                    </option>
+                    {s.orders
+                      .filter(
+                        (o) =>
+                          (kind === "delivery"
+                            ? o.kind === "outlet" && o.fulfillment !== "sale"
+                            : o.kind === "direct" ||
+                              o.fulfillment === "sale") &&
+                          o.status === "open" &&
+                          orderProgress(s, o).remaining > 0,
+                      )
+                      .map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.kind === "direct"
+                            ? o.customer
+                            : s.outlets.find((x) => x.id === o.outletId)
+                                ?.name}{" "}
+                          · {dateLabel(o.dueDate)} · sisa{" "}
+                          {orderProgress(s, o).remaining}
+                        </option>
+                      ))}
+                  </select>
+                  {selectedOrder && (
+                    <small>
+                      {orderProgress(s, selectedOrder)
+                        .lines.map(
+                          (l) =>
+                            `${s.products.find((p) => p.id === l.productId)?.name}: sisa ${l.remaining}`,
+                        )
+                        .join(" · ")}
+                      {selectedOrder.fulfillment === "sale"
+                        ? ". Seluruh jumlah pesanan diserahkan dan langsung terjual; harga mengikuti pesanan."
+                        : ". Jumlah boleh sebagian; harga mengikuti pesanan lama."}
+                    </small>
+                  )}
+                </label>
+              )}
             {deductionRules.length > 0 && (
               <section className="deduction-panel">
                 <label className="checkbox-field">

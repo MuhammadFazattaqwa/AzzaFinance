@@ -4026,3 +4026,120 @@ input[readonly] {
     flex: 1;
   }
 }
+
+.module-tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.module-tabs a {
+  padding: 10px 2px;
+  color: var(--muted-foreground);
+  border-bottom: 2px solid transparent;
+  font-weight: 600;
+}
+.module-tabs a[aria-current="page"] {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.order-lines {
+  margin: 20px 0;
+}
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.order-lines .line-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 14px;
+  margin-top: 14px;
+  min-width: 0;
+  background: var(--surface-subtle);
+}
+.order-lines legend {
+  padding: 0 6px;
+  font-size: 12px;
+}
+.order-item-summary {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.order-mobile {
+  padding: 16px;
+}
+.order-mobile > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.order-mobile > p {
+  color: var(--muted-foreground);
+  margin: 8px 0;
+}
+.order-mobile .row-actions {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.order-source {
+  margin-top: 16px;
+}
+.holiday-options {
+  border: 0;
+  padding: 0;
+  margin-top: 24px;
+  min-width: 0;
+}
+.holiday-options legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.holiday-option {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  min-height: 44px;
+}
+.holiday-option small {
+  display: block;
+  color: var(--muted-foreground);
+  margin-top: 3px;
+}
+.holiday-option input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.holiday-history > summary {
+  padding: 16px 20px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.holiday-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--border);
+}
+.holiday-row p,
+.holiday-row small {
+  margin: 4px 0 0;
+  color: var(--muted-foreground);
+}
+@media (max-width: 639px) {
+  .holiday-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .holiday-row .row-actions {
+    flex-wrap: wrap;
+  }
+}

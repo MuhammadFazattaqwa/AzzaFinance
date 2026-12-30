@@ -200,6 +200,17 @@ export function UsageGuide({ role }: { role: Role }) {
               href="/distribution"
               action="Buka Distribusi"
             >
+              <p className="guide-note">
+                Ada pesanan tambahan? Buka tab{" "}
+                <strong>Pesanan → Tambah pesanan</strong>, pilih lapak atau
+                pelanggan langsung, lalu isi produk, jumlah, harga dan rencana
+                kirim. Pesanan belum mengubah stok atau uang. Saat seluruh
+                barang siap, tekan <strong>Serahkan pesanan</strong>. Semua
+                jumlah pesanan langsung tercatat terjual, termasuk pesanan
+                lapak, tanpa laporan sisa atau retur. Isi uang yang benar-benar
+                diterima; bagian yang belum dibayar menjadi piutang. Stok
+                berkurang hanya sebesar pesanan, bukan seluruh stok gudang.
+              </p>
               <ol>
                 <li>
                   Pilih <strong>Buat pengiriman</strong>, isi tanggal kirim dan
@@ -328,6 +339,15 @@ export function UsageGuide({ role }: { role: Role }) {
                   Lunas keseluruhan dipakai ketika kewajiban benar-benar
                   selesai. Tanggungan yang selesai masuk arsip, sedangkan Emy,
                   arisan, dan belanja tetap berkelanjutan.
+                </p>
+                <p className="guide-note">
+                  Saat usaha tutup, tekan <strong>Tandai libur</strong>. Pilih
+                  tanggal mulai/akhir dan centang tanggungan yang tidak dibayar
+                  pada rentang itu. Yang tidak dicentang tetap berjalan. Jadwal
+                  tidak digeser otomatis dan saldo utang tidak berkurang.
+                  Pembayaran lama tidak bisa ditiadakan. Jika usaha jadi buka,
+                  gunakan <strong>Hari libur → Batalkan libur</strong> agar
+                  jadwal berlaku kembali.
                 </p>
               </GuideStep>
             )}

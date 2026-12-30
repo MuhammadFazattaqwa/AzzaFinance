@@ -38,6 +38,10 @@ import { normalizedCatalogName } from "@/features/production/owner-catalog";
 import { countMaterialUse } from "@/features/materials/replenishment";
 import { canCorrectProductUnit } from "./product-units";
 import { readyStockIssues } from "./ready-stock";
+import { postOrder, cancelOrder } from "@/features/orders/posting";
+import { validateOrderFulfillment } from "@/features/orders/service";
+import { postHoliday, cancelHoliday } from "@/features/holidays/posting";
+import { skippedOnHoliday } from "@/features/holidays/service";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
   settlementCash,
@@ -51,6 +55,8 @@ function find<T extends { id: string }>(items: T[], id: string) {
   return item;
 }
 const ownerTypes = new Set([
+  "holiday",
+  "holidayCancel",
   "account",
   "openingMaterial",
   "openingStock",
@@ -244,6 +250,11 @@ export function execute(
   const s = structuredClone(previous),
     source = uid(),
     timestamp = new Date().toISOString();
+  if (["order", "orderCancel", "holiday", "holidayCancel"].includes(c.type))
+    assert(
+      Array.isArray(s.orders) && Array.isArray(s.holidays),
+      "Jalankan migrasi pesanan dan hari libur sebelum memakai fitur ini.",
+    );
   if (
     ![
       "period",
@@ -258,6 +269,18 @@ export function execute(
     checkDate(s, c.date);
   const reason = "reason" in c ? c.reason : "note" in c ? c.note : "";
   switch (c.type) {
+    case "order":
+      postOrder(s, c, source);
+      break;
+    case "orderCancel":
+      cancelOrder(s, c);
+      break;
+    case "holiday":
+      postHoliday(s, c, source);
+      break;
+    case "holidayCancel":
+      cancelHoliday(s, c);
+      break;
     case "recurringImport": {
       const normalized = (name: string) =>
         name.trim().toLocaleLowerCase("id").replace(/\s+/g, " ");
@@ -429,6 +452,7 @@ export function execute(
         !s.recurringCharges.some(
           (charge) =>
             charge.ruleId === rule.id &&
+            !skippedOnHoliday(s, rule.id, charge.date) &&
             charge.amount >
               s.recurringPayments
                 .filter((p) => p.chargeId === charge.id)
@@ -462,6 +486,10 @@ export function execute(
     }
     case "attendance": {
       const rule = find(s.recurringRules, c.ruleId);
+      assert(
+        c.status !== "present" || !skippedOnHoliday(s, rule.id, c.date),
+        "Bayaran hari ini ditiadakan karena libur. Ubah pilihan tanggungan libur sebelum mencatat hadir.",
+      );
       assert(
         rule.attendanceRequired,
         "Tanggungan ini tidak memerlukan kehadiran.",
@@ -635,10 +663,16 @@ export function execute(
       find(s.accounts, c.accountId).protected = c.protected;
       break;
     case "product": {
-      if (c.id && s.lots.some((l) => l.productId === c.id)) {
+      if (
+        c.id &&
+        (s.lots.some((l) => l.productId === c.id) ||
+          s.orders?.some((order) =>
+            order.lines.some((line) => line.productId === c.id),
+          ))
+      ) {
         assert(
           canCorrectProductUnit(find(s.products, c.id).unit, c.unit),
-          "Satuan produk ini mengubah arti jumlah stok. Perbaikan label seperti 1 menjadi Biji atau pcs menjadi Biji diperbolehkan. Untuk perubahan isi satuan seperti Biji menjadi Paket, buat produk baru.",
+          "Satuan produk ini mengubah arti jumlah stok atau pesanan. Perbaikan label seperti 1 menjadi Biji atau pcs menjadi Biji diperbolehkan. Untuk perubahan isi satuan seperti Biji menjadi Paket, buat produk baru.",
         );
       }
       if (c.id)
@@ -1098,6 +1132,15 @@ export function execute(
       break;
     }
     case "delivery": {
+      validateOrderFulfillment(
+        s,
+        c.orderId,
+        "outlet",
+        c.outletId,
+        c.date,
+        c.lines,
+        "delivery",
+      );
       assert(find(s.outlets, c.outletId).active, "Lapak tidak aktif.");
       const stockIssue = readyStockIssues(s, c.lines, c.date)[0];
       assert(!stockIssue, stockIssue?.message ?? "Periksa stok siap kirim.");
@@ -1107,6 +1150,7 @@ export function execute(
         return { ...l, id: uid(), sold: 0, returned: 0, damaged: 0 };
       });
       s.deliveries.push({
+        ...(c.orderId ? { orderId: c.orderId } : {}),
         id: source,
         date: c.date,
         outletId: c.outletId,
@@ -1498,6 +1542,7 @@ export function execute(
             charges: s.recurringCharges,
             payments: s.recurringPayments,
             attendance: s.attendance,
+            holidays: s.holidays,
           }),
           plans: structuredClone(s.plans),
           pockets: structuredClone(s.pockets),
@@ -1565,10 +1610,31 @@ export function execute(
       break;
     }
     case "directSale": {
+      validateOrderFulfillment(
+        s,
+        c.orderId,
+        c.outletId ? "outlet" : "direct",
+        c.outletId ?? c.customer,
+        c.date,
+        c.lines,
+        "sale",
+      );
       const stockIssue = readyStockIssues(s, c.lines, c.date)[0];
       assert(!stockIssue, stockIssue?.message ?? "Periksa stok produk.");
-      assert(s.directSales, "Penjualan langsung belum diaktifkan.");
-      let outlet = s.outlets.find((o) => o.name === `Pelanggan: ${c.customer}`);
+      assert(
+        s.directSales || c.outletId,
+        "Penjualan langsung belum diaktifkan.",
+      );
+      if (c.outletId)
+        assert(
+          c.orderId && find(s.orders, c.orderId).fulfillment === "sale",
+          "Penjualan ke lapak harus berasal dari pesanan pasti.",
+        );
+      else assert(c.customer.trim().length > 0, "Isi nama pelanggan.");
+      let outlet = c.outletId
+        ? find(s.outlets, c.outletId)
+        : s.outlets.find((o) => o.name === `Pelanggan: ${c.customer}`);
+      if (outlet) assert(outlet.active, "Lapak atau pelanggan tidak aktif.");
       if (!outlet) {
         outlet = {
           id: uid(),
@@ -1591,6 +1657,7 @@ export function execute(
         const amount = round(exact(l.qty).mul(l.price));
         total += amount;
         s.sales.push({
+          ...(c.orderId ? { orderId: c.orderId } : {}),
           id: uid(),
           source,
           date: c.date,

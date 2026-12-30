@@ -3,6 +3,7 @@ import type { State, Actor, RecurringPayment } from "@/lib/domain/types";
 import { assert } from "@/lib/domain/errors";
 import { paidFor, dueOn } from "./schedule";
 import { ensureDebtLink, postLinkedDebt } from "./debt-link";
+import { skippedOnHoliday } from "@/features/holidays/service";
 type Input = {
   ruleId: string;
   chargeDate: string;
@@ -32,6 +33,10 @@ export function postRecurringPayment(
 ) {
   const rule = s.recurringRules.find((r) => r.id === input.ruleId);
   assert(rule, "Tanggungan tidak ditemukan.");
+  assert(
+    !skippedOnHoliday(s, rule.id, input.chargeDate),
+    "Tanggungan tanggal ini ditiadakan karena libur. Ubah pengaturan libur sebelum membayar.",
+  );
   ensureDebtLink(s, rule, source);
   assert(
     input.chargeDate <= date,

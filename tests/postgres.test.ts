@@ -18,6 +18,8 @@ import { productionStockCorrectionInput } from "@/features/production/stock-corr
 import { dailyMaterialPurchases } from "@/features/materials/daily-purchases";
 import { receiptDeductionCorrectionInput } from "@/features/settlements/outlet-deduction";
 import { receiptNet, receiptFree, receiptDeducted } from "@/lib/domain/finance";
+import { orderProgress } from "@/features/orders/service";
+import { recurringAgenda } from "@/features/recurring/schedule";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -77,6 +79,12 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    readFileSync(
+      "supabase/migrations/202612300008_orders_holidays.sql",
+      "utf8",
+    ),
+  );
   await db.query("insert into auth.users(id) values($1),($2),($3)", [
     owner,
     other,
@@ -101,6 +109,352 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("posts firm outlet orders as full sales and blocks incomplete handovers at the database boundary", async () => {
+    const b = randomUUID(),
+      u = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Pesanan pasti uji",
+    ]);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    let s = emptyState(b);
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = (
+        await db.query<{ state: State }>(
+          "select public.read_business($1,$2) state",
+          [b, u],
+        )
+      ).rows[0].state;
+      return r.sourceId;
+    };
+    const accountId = await save({
+        type: "account",
+        name: "Kas",
+        kind: "cash",
+        opening: 0,
+        protected: false,
+      }),
+      productId = await save({
+        type: "product",
+        name: "Tahu",
+        unit: "Biji",
+        price: 2500,
+      }),
+      outletId = await save({
+        type: "outlet",
+        name: "Lapak pesanan pasti",
+        prices: {},
+      }),
+      lotId = await save({
+        type: "openingStock",
+        productId,
+        qty: 20,
+        value: 0,
+        estimated: true,
+        expiresOn: addDays(today(), 5),
+        reason: "Stok uji",
+      });
+    const orderId = await save({
+      type: "order",
+      kind: "outlet",
+      outletId,
+      customer: "",
+      dueDate: today(),
+      lines: [{ productId, qty: 10, price: 2500 }],
+    });
+    const command = {
+      type: "directSale",
+      orderId,
+      outletId,
+      accountId,
+      amountReceived: 10000,
+      lines: [{ lotId, qty: 10, price: 2500 }],
+    };
+    const invalid = execute(
+      s,
+      { ...command, date: today(), key: randomUUID() },
+      a,
+    ).state;
+    invalid.sales[0].qty = 9;
+    invalid.sales[0].amount = 22500;
+    invalid.lots[0].ready = 11;
+    invalid.lots[0].disposed = 9;
+    for (const m of invalid.movements.filter(
+      (m) => m.source === invalid.operations.at(-1)!.id,
+    ))
+      m.qty = "9";
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(invalid),
+      ]),
+    ).rejects.toThrow("firm_order_incomplete");
+    await save(command);
+    expect(s.orders[0].fulfillment).toBe("sale");
+    expect(orderProgress(s, s.orders[0])).toMatchObject({
+      remaining: 0,
+      status: "Selesai",
+    });
+    expect(s.deliveries).toHaveLength(0);
+    expect(s.lots[0].ready).toBe(10);
+    expect(s.sales[0]).toMatchObject({
+      outletId,
+      orderId,
+      qty: 10,
+      amount: 25000,
+    });
+    expect(s.receipts[0].amount).toBe(10000);
+  });
+  it("preserves legacy partial outlet orders alongside firm direct orders and rejects historical edits", async () => {
+    const b = randomUUID(),
+      u = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Pesanan uji",
+    ]);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    let s = emptyState(b);
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      if (c.type === "order" && c.kind === "outlet")
+        delete r.state.orders.find((o) => o.id === r.sourceId)!.fulfillment;
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = (
+        await db.query<{ state: State }>(
+          "select public.read_business($1,$2) state",
+          [b, u],
+        )
+      ).rows[0].state;
+      return r.sourceId;
+    };
+    const accountId = await save({
+      type: "account",
+      name: "Kas",
+      kind: "cash",
+      protected: false,
+      opening: 0,
+    });
+    const productId = await save({
+      type: "product",
+      name: "Tahu pesanan",
+      unit: "Biji",
+      price: 2500,
+    });
+    const outletId = await save({
+      type: "outlet",
+      name: "Lapak pesanan",
+      prices: {},
+    });
+    const lotId = await save({
+      type: "openingStock",
+      productId,
+      qty: 20,
+      value: 0,
+      estimated: true,
+      expiresOn: addDays(today(), 7),
+      reason: "Stok uji",
+    });
+    const orderId = await save({
+      type: "order",
+      kind: "outlet",
+      outletId,
+      customer: "",
+      dueDate: addDays(today(), 1),
+      lines: [{ productId, qty: 10, price: 2500 }],
+    });
+    expect(s.sales).toHaveLength(0);
+    expect(s.receipts).toHaveLength(0);
+    expect(s.lots[0].ready).toBe(20);
+    await save({
+      type: "delivery",
+      orderId,
+      outletId,
+      lines: [{ lotId, qty: 4, price: 2500 }],
+    });
+    expect(orderProgress(s, s.orders[0]).remaining).toBe(6);
+    await save({
+      type: "delivery",
+      orderId,
+      outletId,
+      lines: [{ lotId, qty: 6, price: 2500 }],
+    });
+    expect(orderProgress(s, s.orders[0]).status).toBe("Selesai");
+    expect(s.sales).toHaveLength(0);
+    const forged = execute(
+      s,
+      {
+        type: "product",
+        id: productId,
+        date: today(),
+        key: randomUUID(),
+        name: "Nama baru",
+        unit: "Biji",
+        price: 2500,
+      },
+      a,
+    ).state;
+    forged.orders[0].lines[0].qty = 11;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(forged),
+      ]),
+    ).rejects.toThrow("fulfilled_order_immutable");
+    const directId = await save({
+      type: "order",
+      kind: "direct",
+      outletId: "",
+      customer: "Bu Sari",
+      dueDate: today(),
+      lines: [{ productId, qty: 5, price: 3000 }],
+    });
+    await save({
+      type: "directSale",
+      orderId: directId,
+      customer: "Bu Sari",
+      accountId,
+      amountReceived: 15000,
+      lines: [{ lotId, qty: 5, price: 3000 }],
+    });
+    expect(orderProgress(s, s.orders[1]).status).toBe("Selesai");
+    expect(s.sales[0]).toMatchObject({ orderId: directId, amount: 15000 });
+    expect(
+      (
+        await db.query(
+          "select * from public.customer_order_lines where business_id=$1",
+          [b],
+        )
+      ).rows,
+    ).toHaveLength(2);
+    expect(
+      (
+        await db.query(
+          "select order_id from public.distributions where business_id=$1",
+          [b],
+        )
+      ).rows,
+    ).toHaveLength(2);
+  });
+  it("persists selected holiday exceptions, enforces owner permissions and refuses to waive a paid obligation", async () => {
+    const b = randomUUID(),
+      u = randomUUID(),
+      op = randomUUID();
+    await db.query("insert into auth.users(id) values($1),($2)", [u, op]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Libur uji",
+    ]);
+    await db.query(
+      "insert into public.memberships(business_id,user_id,role) values($1,$2,'operator')",
+      [b, op],
+    );
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    let s = emptyState(b);
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = (
+        await db.query<{ state: State }>(
+          "select public.read_business($1,$2) state",
+          [b, u],
+        )
+      ).rows[0].state;
+      return r.sourceId;
+    };
+    await save({ type: "recurringImport" });
+    const emy = s.recurringRules.find((r) => r.code.endsWith("-emy"))!,
+      arisan = s.recurringRules.find((r) => r.code.endsWith("-arisan"))!;
+    const accountId = await save({
+      type: "account",
+      name: "Kas",
+      kind: "cash",
+      opening: 200000,
+      protected: false,
+    });
+    await save({
+      type: "recurringPay",
+      ruleId: arisan.id,
+      chargeDate: today(),
+      amount: 110000,
+      accountId,
+    });
+    const c = {
+      type: "holiday",
+      date: today(),
+      key: randomUUID(),
+      from: today(),
+      to: addDays(today(), 1),
+      reason: "Tahun baru",
+      skippedRuleIds: [emy.id],
+    };
+    const forged = execute(s, c, a).state;
+    forged.operations.at(-1)!.actorId = op;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        op,
+        s.revision,
+        JSON.stringify(forged),
+      ]),
+    ).rejects.toThrow("owner_required");
+    const invalid = execute(s, c, a).state;
+    invalid.holidays[0].skippedRuleIds.push(arisan.id);
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(invalid),
+      ]),
+    ).rejects.toThrow("paid_obligation_cannot_be_skipped");
+    const oldLedger = structuredClone(s.ledger),
+      id = await save(c);
+    expect(s.ledger).toEqual(oldLedger);
+    expect(
+      recurringAgenda(s, today(), today()).find((row) => row.rule.id === emy.id)
+        ?.amount,
+    ).toBe(0);
+    expect(
+      (
+        await db.query(
+          "select * from public.holiday_skips where business_id=$1",
+          [b],
+        )
+      ).rows,
+    ).toHaveLength(1);
+    await save({
+      type: "holidayCancel",
+      holidayId: id,
+      reason: "Usaha jadi buka",
+    });
+    expect(s.holidays[0].status).toBe("cancelled");
+  });
   it("persists opening corrections atomically with immutable originals and owner enforcement", async () => {
     const correctionBusiness = randomUUID(),
       correctionOwner = randomUUID(),
@@ -670,7 +1024,8 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
     result.state.ledger.at(-1)!.amount = -100;
     await expect(commit(result.state)).rejects.toThrow("negative_cash_balance");
     const accounts = await db.query<{ count: string }>(
-      "select count(*) from public.accounts",
+      "select count(*) from public.accounts where business_id=$1",
+      [business],
     );
     expect(Number(accounts.rows[0].count)).toBe(1);
     const rev = await db.query<{ revision: number }>(
@@ -744,7 +1099,8 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       note: "",
     });
     const results = await db.query<{ amount: string; cost: string }>(
-      "select amount,cost from public.sales",
+      "select amount,cost from public.sales where business_id=$1",
+      [business],
     );
     expect(Number(results.rows[0].amount)).toBe(187000);
     expect(Number(results.rows[0].cost)).toBe(85000);

@@ -98,6 +98,18 @@ Nilai Rupiah di setiap jenis barang adalah **nilai penjualan terkonfirmasi jenis
 
 Khusus Mama Titik, formulir setoran baru memakai **Setoran sebelum potongan**. Potongan harian Rp50.000 otomatis terisi sesuai jadwal yang aktif dan sisa tanggungan tanggal uang diterima. Contoh Rp223.500 sebelum potongan menghasilkan kas Rp173.500; buku toko mencatat kas neto dan potongan nonkas secara terpisah. Jangan memasukkan Rp173.500 lagi ke kolom sebelum potongan. Potongan yang sudah dibayar hari itu tidak diulang. Draf lama tetap memakai nominal neto dengan penjelasan pada formulir. Untuk kesalahan setoran lama, lihat alur **Terapkan potongan** di [panduan tanggungan](TANGGUNGAN_RUTIN.md#kas-harian-dan-potongan-mama-titik).
 
+## Pesanan tambahan
+
+Buka **Distribusi → Pesanan → Tambah pesanan**. Pilih **Lapak / toko** atau **Pelanggan langsung**, isi pemesan, tanggal pesanan, rencana kirim, produk, jumlah dan harga yang disepakati. Rencana kirim boleh di masa depan. Catatan ini belum menjadi omzet, kas masuk atau pengurangan stok.
+
+- Seluruh pesanan tambahan adalah **pesanan pasti**. Baik untuk lapak maupun pelanggan langsung, tekan **Serahkan pesanan** saat semua barang siap. Jumlah lengkap langsung dicatat sebagai penjualan; tidak menunggu laporan sisa atau retur konsinyasi.
+- Isi uang yang benar-benar diterima. Barang yang pasti terjual belum tentu langsung dibayar: jika belum dibayar penuh, selisihnya tetap piutang. Akun DANA SETORAN terpilih sebagai bawaan jika sudah tersedia, dan dapat diperiksa sebelum menyimpan.
+- Jumlah dan harga harus sesuai pesanan. Sistem menolak penyerahan sebagian, jumlah berlebih, tujuan yang berbeda dan pengiriman ulang dari sesi lain. Status normal **Menunggu → Selesai**; pesanan selesai tidak memiliki jumlah yang belum diserahkan.
+- Pengurangan stok hanya sebesar pesanan. Contoh stok 100, pesanan 100 → stok 0. Jika stok 150 dan pesanan 100 → stok gudang tetap 50. Barang yang belum dipesan tidak ikut dihapus.
+- Jika stok seluruh pesanan belum cukup, gunakan **Siapkan stok**. Pesanan tidak otomatis membuat produksi atau mencadangkan stok. Pesanan pada tanggal libur menampilkan pengingat; jadwal tidak dipindahkan tanpa keputusan pengguna.
+- Sebelum diserahkan, pesanan dapat diubah atau dibatalkan. Sesudah terjual, riwayatnya tidak ditulis ulang. Pesanan dari alur lama tetap dapat ditelusuri beserta pengiriman parsial yang sudah terjadi; riwayat lama tidak otomatis diubah menjadi penjualan.
+- **Buat pengiriman** biasa tetap untuk barang titip jual dengan perhitungan terjual/retur/sisa. Pilihan pesanan pada alur tersebut hanya mempertahankan kompatibilitas pesanan lama. Pesanan pasti baru memakai **Serahkan pesanan**.
+
 ## Isian cepat retur
 
 Pada dialog retur/setoran, setelah mengisi retur dan rusak, pengguna dapat mengonfirmasi **Laporan barang lengkap, tidak ada sisa di toko**. Hanya setelah konfirmasi tersebut:

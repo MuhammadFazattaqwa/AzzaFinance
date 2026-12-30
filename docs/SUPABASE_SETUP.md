@@ -21,7 +21,9 @@ SUPABASE_OWNER_USER_ID=
 
 Pilih satu jalur.
 
-**Proyek baru yang belum memiliki tabel aplikasi:** buka SQL Editor Supabase, salin seluruh [supabase/setup.sql](../supabase/setup.sql), lalu Run. Bundle berisi tujuh migrasi dalam satu transaksi: foundation/RLS, bucket privat, bootstrap pemilik, tanggungan, jadwal, hubungan utang dan penghapusan fitur rencana dana. Tidak ada seed transaksi.
+**Proyek baru yang belum memiliki tabel aplikasi:** buka SQL Editor Supabase, salin seluruh [supabase/setup.sql](../supabase/setup.sql), lalu Run. Bundle berisi delapan migrasi dalam satu transaksi: foundation/RLS, bucket privat, bootstrap pemilik, tanggungan, jadwal, hubungan utang, penghapusan fitur rencana dana, serta pesanan dan hari libur. Tidak ada seed transaksi.
+
+**Pembaruan database AzzaFinance yang sudah memakai migrasi 1–7:** buka SQL Editor proyek yang sama, buat query baru, salin seluruh isi [202612300008_orders_holidays.sql](../supabase/migrations/202612300008_orders_holidays.sql), lalu **Run sekali**. Jangan jalankan `setup.sql` pada database yang sudah terisi. Migrasi 8 menambah tabel pesanan/libur dan memperluas RPC yang ada dalam satu transaksi, tanpa mengubah saldo, stok, pembayaran atau jadwal lama. Setelah berhasil, jalankan `npm.cmd run db:check`, lalu deploy kode aplikasi terbaru. Jika menggunakan CLI, terapkan migrasi melalui riwayat CLI seperti di bawah agar tidak tercatat dua kali. API key aplikasi tidak memberikan akses menjalankan DDL; untuk pemasangan otomatis diperlukan koneksi SQL atau akses migrasi Supabase yang sesuai.
 
 **Proyek dengan riwayat migrasi CLI:** jalankan dari root proyek:
 
