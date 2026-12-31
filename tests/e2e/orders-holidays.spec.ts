@@ -162,6 +162,12 @@ for (const width of [1280, 390])
     await expect(
       page.getByLabel("Lapak pemesan", { exact: true }),
     ).toBeDisabled();
+    await expect(
+      page.getByLabel("Pembayaran diterima sekarang (Rp)", { exact: true }),
+    ).toHaveValue("66000");
+    await expect(page.getByLabel("Akun penerima", { exact: true })).toHaveValue(
+      f.accountId,
+    );
     await page.getByLabel("Jumlah unit jual", { exact: true }).fill("20");
     await page.getByRole("button", { name: "Cek ulang", exact: true }).click();
     await page.getByRole("button", { name: "Simpan", exact: true }).click();
@@ -183,7 +189,10 @@ for (const width of [1280, 390])
       qty: 30,
       amount: 66000,
     });
-    expect(balance(f.state, f.accountId)).toBe(0);
+    expect(balance(f.state, f.accountId)).toBe(66000);
+    await expect(page.locator(".order-payment-status:visible")).toContainText(
+      "Lunas",
+    );
     await expect(
       page.getByRole("button", { name: "Serahkan pesanan", exact: true }),
     ).toHaveCount(0);
@@ -215,6 +224,9 @@ test("direct customer orders create sales and cash only when handed over", async
     .getByRole("button", { name: "Serahkan pesanan", exact: true })
     .click();
   await expect(
+    page.getByLabel("Pembayaran diterima sekarang (Rp)", { exact: true }),
+  ).toHaveValue("11000");
+  await expect(
     page.getByLabel("Nama pelanggan", { exact: true }),
   ).toHaveAttribute("readonly", "");
   await page
@@ -227,6 +239,52 @@ test("direct customer orders create sales and cash only when handed over", async
   expect(balance(f.state, f.accountId)).toBe(11000);
   expect(f.state.sales[0].orderId).toBe(f.state.orders[0].id);
   expect(f.state.deliveries).toHaveLength(0);
+});
+
+test("an explicitly unpaid completed order shows its debt and can be paid without changing stock again", async ({
+  page,
+}) => {
+  const f = await mount(page, "orders");
+  await page
+    .getByRole("button", { name: "Tambah pesanan", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Produk", exact: true })
+    .selectOption(f.productId);
+  await page.getByLabel("Jumlah dipesan", { exact: true }).fill("10");
+  await save(page);
+  await page
+    .getByRole("button", { name: "Serahkan pesanan", exact: true })
+    .click();
+  await page
+    .getByLabel("Pembayaran diterima sekarang (Rp)", { exact: true })
+    .fill("0");
+  await expect(
+    page.getByText(
+      "Pembayaran Rp0: tidak ada uang masuk. Pesanan akan tercatat sebagai piutang.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await save(page);
+  await expect(page.locator(".order-payment-status:visible")).toContainText(
+    "Belum dibayar",
+  );
+  expect(balance(f.state, f.accountId)).toBe(0);
+  const lots = structuredClone(f.state.lots),
+    sales = structuredClone(f.state.sales);
+  await page
+    .getByRole("button", { name: "Catat pembayaran", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Setoran diterima (Rp)", { exact: true }),
+  ).toHaveValue("22000");
+  await save(page);
+  await expect(page.locator(".order-payment-status:visible")).toContainText(
+    "Lunas",
+  );
+  expect(balance(f.state, f.accountId)).toBe(22000);
+  expect(f.state.lots).toEqual(lots);
+  expect(f.state.sales).toEqual(sales);
 });
 test("owners select holiday exceptions and can cancel without changing cash or loan balances", async ({
   page,

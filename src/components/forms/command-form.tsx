@@ -17,6 +17,11 @@ import { useActionMenuFocus } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
 import { nextDayReturnDate } from "@/features/settlements/return-policy";
+import {
+  settlementAccount as preferredSettlementAccount,
+  accountArchiveReason,
+  accountKinds,
+} from "@/features/savings/service";
 import { legacyReturnRecovery } from "@/features/settlements/legacy-returns";
 import { remainingQty, sum } from "@/lib/domain/finance";
 import { completeReport } from "@/features/settlements/complete-report";
@@ -80,14 +85,15 @@ export function formConfig(
 ): { title: string; fields: Field[]; hint: string } {
   const options = (items: { id: string; name: string }[]) =>
     items.map((i) => ({ value: i.id, label: i.name }));
-  const accounts = options(s.accounts),
+  const accounts = s.accounts
+      .filter((a) => !a.archived)
+      .map((a) => ({
+        value: a.id,
+        label: `${a.name} · ${accountKinds[a.kind]}`,
+      })),
     outlets = options(s.outlets),
     debts = s.debts.map((d) => ({ value: d.id, label: d.creditor }));
-  const settlementAccount = s.accounts.find(
-    (account) =>
-      account.name.trim().toLocaleUpperCase("id").replace(/\s+/g, " ") ===
-      "DANA SETORAN",
-  )?.id;
+  const settlementAccount = preferredSettlementAccount(s)?.id;
   const m = (key: string, label: string, def = 0, optional = false): Field => ({
     key,
     label,
@@ -130,6 +136,56 @@ export function formConfig(
     string,
     { title: string; fields: Field[]; hint: string }
   > = {
+    accountEdit: {
+      title: "Ubah akun",
+      hint: "Nama, jenis, dan perlindungan bisa diubah. Saldo tetap mengikuti transaksi; tidak memasukkan saldo awal lagi.",
+      fields: [
+        date,
+        t("name", "Nama akun"),
+        sel(
+          "kind",
+          "Jenis akun",
+          Object.entries(accountKinds).map(([value, label]) => ({
+            value,
+            label,
+          })),
+        ),
+        check("protected", "Lindungi dana dari pengeluaran"),
+      ],
+    },
+    accountArchive: {
+      title: "Hapus akun dari daftar",
+      hint: "Akun dengan saldo Rp0 dapat dihapus dari daftar aktif. Riwayat transaksi disimpan dan akun bisa dipulihkan.",
+      fields: [
+        date,
+        t("reason", "Keterangan", "Hapus akun kosong dari daftar aktif."),
+      ],
+    },
+    accountRestore: {
+      title: "Pulihkan akun",
+      hint: "Akun kembali dapat digunakan. Saldo dan transaksi lama tidak ditambah atau diulang.",
+      fields: [
+        date,
+        t("reason", "Keterangan", "Pulihkan akun ke daftar aktif."),
+      ],
+    },
+    pocketArchive: {
+      title: "Hapus pos tabungan",
+      hint: "Alokasi pos dilepaskan menjadi uang yang dapat digunakan di akun sumber. Tidak mengurangi saldo kas atau memindahkan uang.",
+      fields: [
+        date,
+        t(
+          "reason",
+          "Keterangan",
+          "Hapus pos tabungan dan lepaskan alokasinya.",
+        ),
+      ],
+    },
+    pocketRestore: {
+      title: "Pulihkan pos tabungan",
+      hint: "Pos dipulihkan dengan alokasi Rp0. Dana dapat disisihkan kembali setelah pos aktif.",
+      fields: [date, t("reason", "Keterangan", "Pulihkan pos tabungan.")],
+    },
     orderCancel: {
       title: "Batalkan sisa pesanan",
       hint: "Barang yang sudah diserahkan tetap tercatat. Pembatalan hanya menghentikan sisa pesanan, tanpa mengubah stok atau kas.",
@@ -460,8 +516,12 @@ export function formConfig(
       ],
     },
     receipt: {
-      title: "Catat setoran saja",
-      hint: "Uang masuk ke akun penerima dan otomatis membayar tagihan lapak yang paling lama. Kelebihan uang tetap tersimpan untuk tagihan berikutnya.",
+      title: initial.orderId
+        ? "Catat pembayaran pesanan"
+        : "Catat setoran saja",
+      hint: initial.orderId
+        ? "Pembayaran masuk ke akun penerima dan melunasi tagihan pesanan ini, tanpa menambah penjualan atau mengurangi stok lagi."
+        : "Uang masuk ke akun penerima dan otomatis membayar tagihan lapak yang paling lama. Kelebihan uang tetap tersimpan untuk tagihan berikutnya.",
       fields: [
         date,
         sel("outletId", "Lapak", outlets),
@@ -531,7 +591,12 @@ export function formConfig(
       fields: [
         date,
         sel("fromId", "Akun asal", accounts),
-        sel("toId", "Akun tujuan", accounts),
+        {
+          ...sel("toId", "Akun tujuan", accounts),
+          default: accounts.find(
+            (a) => a.value !== (initial.fromId ?? accounts[0]?.value),
+          )?.value,
+        },
         m("amount", "Nominal transfer (Rp)"),
         note,
       ],
@@ -671,7 +736,19 @@ export function formConfig(
       fields: [
         date,
         t("customer", "Nama pelanggan"),
-        m("amountReceived", "Pembayaran diterima sekarang (Rp)"),
+        m(
+          "amountReceived",
+          "Pembayaran diterima sekarang (Rp)",
+          initial.orderId &&
+            s.orders?.some(
+              (o) => o.id === initial.orderId && o.fulfillment === "sale",
+            )
+            ? orderProgress(
+                s,
+                s.orders.find((o) => o.id === initial.orderId)!,
+              ).lines.reduce((n, l) => n + l.remaining * l.price, 0)
+            : 0,
+        ),
         {
           ...sel("accountId", "Akun penerima", accounts, true),
           default: settlementAccount,
@@ -768,7 +845,10 @@ export function CommandEditor({
   const config = formConfig(kind, s, initial),
     key = useRef(crypto.randomUUID());
   const [orderId, setOrderId] = useState(String(initial.orderId ?? ""));
-  const selectedOrder = s.orders?.find((o) => o.id === orderId);
+  const selectedOrder = ["delivery", "directSale"].includes(kind)
+    ? s.orders?.find((o) => o.id === orderId)
+    : undefined;
+  const orderReceipt = kind === "receipt" && Boolean(initial.orderId);
   const [values, setValues] = useState<Record<string, unknown>>(() =>
     Object.fromEntries(
       config.fields.map((f) => [
@@ -880,6 +960,7 @@ export function CommandEditor({
         : undefined;
   const deductionRules = s.recurringRules.filter(
     (r) =>
+      !orderReceipt &&
       r.status === "active" &&
       r.method === "outlet_offset" &&
       r.outletId === deductionOutlet,
@@ -898,13 +979,15 @@ export function CommandEditor({
     String(
       (kind === "reconcile" ? values.receiptDate : values.date) || today(),
     );
-  const suggestedDeduction = suggestedOutletDeduction(
-    s,
-    deductionOutlet ? String(deductionOutlet) : undefined,
-    deductionDate,
-    enteredReceipt > 0 ? (usesGross ? enteredReceipt : Infinity) : 0,
-    deductionRuleId,
-  );
+  const suggestedDeduction = orderReceipt
+    ? undefined
+    : suggestedOutletDeduction(
+        s,
+        deductionOutlet ? String(deductionOutlet) : undefined,
+        deductionDate,
+        enteredReceipt > 0 ? (usesGross ? enteredReceipt : Infinity) : 0,
+        deductionRuleId,
+      );
   const selectedDeduction =
     deductionRules.find((r) => r.id === deductionRuleId) ??
     suggestedDeduction?.rule ??
@@ -934,7 +1017,11 @@ export function CommandEditor({
             type: "select" as const,
             options: s.outlets.map((o) => ({ value: o.id, label: o.name })),
           }
-        : field,
+        : kind === "directSale" &&
+            field.key === "accountId" &&
+            Number(values.amountReceived) > 0
+          ? { ...field, optional: false }
+          : field,
   );
   function set(key: string, value: unknown) {
     setError("");
@@ -1057,7 +1144,9 @@ export function CommandEditor({
           <select
             id={inputId}
             disabled={
-              (Boolean(selectedOrder) || kind === "deliveryCorrection") &&
+              (Boolean(selectedOrder) ||
+                kind === "deliveryCorrection" ||
+                orderReceipt) &&
               f.key === "outletId"
             }
             aria-label={f.label}
@@ -1337,6 +1426,20 @@ export function CommandEditor({
       c.type = "openingMaterial";
     if (kind === "correctProductionStock") c.type = "openingStock";
     if (kind === "recoverLegacyReturns") c.type = "openingStock";
+    if (kind === "accountEdit") {
+      c.type = "account";
+      c.opening = 0;
+    }
+    if (kind === "accountArchive" || kind === "accountRestore") {
+      c.type = "accountPolicy";
+      c.archived = kind === "accountArchive";
+    }
+    if (kind === "pocketArchive" || kind === "pocketRestore") {
+      c.type = "pocket";
+      c.archived = kind === "pocketArchive";
+      c.amount = 0;
+    }
+    if (kind === "pocket") delete c.archived;
     if (kind === "correctReceiptDeduction") {
       c.type = "recurringPay";
       c.confirmDate = false;
@@ -1456,6 +1559,16 @@ export function CommandEditor({
     ) ?? 0;
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (kind === "accountArchive") {
+      const account = s.accounts.find((a) => a.id === initial.accountId);
+      const issue = account
+        ? accountArchiveReason(s, account)
+        : "Akun tidak ditemukan.";
+      if (issue) {
+        setError(issue);
+        return;
+      }
+    }
     if (stockUnavailable || materialsUnavailable) return;
     if (usesTargets) {
       try {
@@ -1656,6 +1769,23 @@ export function CommandEditor({
                 <span>{error}</span>
               </div>
             )}
+            {kind === "accountArchive" && (
+              <p className="inline-note">
+                {s.accounts.find((a) => a.id === initial.accountId)?.name} ·{" "}
+                {accountArchiveReason(
+                  s,
+                  s.accounts.find((a) => a.id === initial.accountId),
+                ) ||
+                  "Saldo Rp0. Akun akan disembunyikan dari daftar aktif; riwayat tetap tersedia."}
+              </p>
+            )}
+            {kind === "pocketArchive" && (
+              <p className="inline-note">
+                {String(initial.name)}: alokasi{" "}
+                {rupiah(Number(initial.expectedAmount) || 0)} akan dilepaskan ke
+                akun sumber.
+              </p>
+            )}
             {kind === "correctReceiptDeduction" &&
               (() => {
                 const receipt = s.receipts.find(
@@ -1846,6 +1976,13 @@ export function CommandEditor({
                           outletId: order.outletId,
                           customer: order.customer,
                           note: order.note,
+                          amountReceived:
+                            order.fulfillment === "sale"
+                              ? orderProgress(s, order).lines.reduce(
+                                  (n, l) => n + l.remaining * l.price,
+                                  0,
+                                )
+                              : 0,
                         }));
                         const prepared = prepareOrderFulfillment(
                           s,
@@ -1857,6 +1994,9 @@ export function CommandEditor({
                             ? combineProductLines(s, prepared)
                             : [{}],
                         );
+                      } else {
+                        setValues((v) => ({ ...v, amountReceived: 0 }));
+                        setLines([{}]);
                       }
                     }}
                   >
@@ -2100,6 +2240,48 @@ export function CommandEditor({
                   </p>
                 </>
               ))}
+            {kind === "directSale" && selectedOrder?.fulfillment === "sale" && (
+              <>
+                <section
+                  className="posting-preview"
+                  aria-label="Pembayaran pesanan"
+                >
+                  <span>
+                    Uang masuk
+                    <strong>
+                      {rupiah(Number(values.amountReceived) || 0)}
+                    </strong>
+                  </span>
+                  <span>
+                    Akun penerima
+                    <strong>
+                      {s.accounts.find((a) => a.id === values.accountId)
+                        ?.name ?? "Pilih akun"}
+                    </strong>
+                  </span>
+                  <span>
+                    Sisa piutang
+                    <strong>
+                      {rupiah(
+                        Math.max(
+                          0,
+                          orderProgress(s, selectedOrder).lines.reduce(
+                            (n, l) => n + l.remaining * l.price,
+                            0,
+                          ) - (Number(values.amountReceived) || 0),
+                        ),
+                      )}
+                    </strong>
+                  </span>
+                </section>
+                {Number(values.amountReceived) === 0 && (
+                  <p className="inline-note">
+                    Pembayaran Rp0: tidak ada uang masuk. Pesanan akan tercatat
+                    sebagai piutang.
+                  </p>
+                )}
+              </>
+            )}
             {kind === "reconcile" && delivery && (
               <section className="reconciliation-items">
                 <div className="section-title">

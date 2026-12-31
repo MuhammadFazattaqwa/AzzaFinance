@@ -21,7 +21,8 @@ create table public.customer_order_lines (
 );
 create table public.business_holidays (
  id uuid primary key, business_id uuid not null references public.businesses(id), ordinal integer not null,
- record jsonb not null check(record->>'id'=id::text), unique(business_id,id),
+ record jsonb not null check(record->>
+ 'id'=id::text), unique(business_id,id),
  starts_on text generated always as(record->>'from') stored not null,
  ends_on text generated always as(record->>'to') stored not null,
  status text generated always as(record->>'status') stored not null check(status in ('active','cancelled')),

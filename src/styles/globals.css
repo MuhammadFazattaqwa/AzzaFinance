@@ -1331,6 +1331,73 @@ th:has(.money) {
 .module-content .table-panel {
   margin: 0;
 }
+.savings-overview {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.savings-overview .summary-card {
+  display: block;
+}
+.savings-overview .subtle {
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.savings-optional {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+.savings-optional > summary {
+  padding: 18px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.savings-optional-body {
+  display: grid;
+  gap: 16px;
+  padding: 0 16px 16px;
+  min-width: 0;
+}
+.savings-account-actions {
+  flex-wrap: wrap;
+}
+.savings-mobile {
+  padding: 16px;
+}
+.savings-mobile-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+}
+.savings-mobile-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.savings-mobile-heading > strong {
+  flex-shrink: 0;
+}
+.savings-mobile small,
+.savings-mobile p {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.7;
+  margin-top: 4px;
+}
+.savings-mobile .row-actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+@media (max-width: 767px) {
+  .summary-grid.savings-overview {
+    grid-template-columns: 1fr;
+  }
+  .savings-optional-body {
+    padding-inline: 8px;
+  }
+}
 .section-actions {
   display: flex;
   align-items: center;
@@ -3687,12 +3754,18 @@ input[readonly] {
 }
 .commitment-group .commitment-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 180px 155px;
+  grid-template-columns: minmax(0, 1fr) 160px 120px 172px;
+  grid-template-areas: "name amount state actions";
   align-items: center;
-  gap: 20px;
+  gap: 18px;
   padding: 16px 20px;
   border-top: 1px solid var(--border);
   border-left: 0;
+}
+.commitment-name {
+  grid-area: name;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .commitment-name h3 {
   font-size: 13px;
@@ -3703,6 +3776,21 @@ input[readonly] {
   color: var(--muted-foreground);
   font-size: 12px;
   margin: 4px 0;
+  line-height: 1.6;
+}
+.commitment-name .commitment-budget {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 7px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.commitment-budget span {
+  max-width: 100%;
+}
+.commitment-budget .commitment-budget-over {
+  color: var(--warning);
 }
 .commitment-debt {
   display: inline-flex;
@@ -3712,6 +3800,8 @@ input[readonly] {
   font-size: 11px;
 }
 .commitment-amount {
+  grid-area: amount;
+  min-width: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -3726,18 +3816,58 @@ input[readonly] {
   font-size: 11px;
   color: var(--muted-foreground);
   margin-top: 4px;
+  line-height: 1.5;
+}
+.commitment-state {
+  grid-area: state;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.commitment-state .badge {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 5px 9px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: normal;
+}
+.commitment-state .status-dot {
+  flex-shrink: 0;
+}
+.commitment-state small {
+  font-size: 11px;
+  color: var(--muted-foreground);
 }
 .commitment-actions {
-  display: flex;
-  justify-content: flex-end;
+  grid-area: actions;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 .commitment-actions > .button {
-  min-width: 82px;
-  min-height: 36px;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
   padding: 8px 12px;
   font-size: 12px;
+}
+.commitment-actions > .action-menu {
+  grid-column: 2;
+}
+@media (max-width: 1100px) {
+  .commitment-group .commitment-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name amount" "state actions";
+    gap: 14px 20px;
+  }
+  .commitment-actions {
+    width: 172px;
+  }
 }
 .action-menu {
   position: relative;
@@ -3994,17 +4124,18 @@ input[readonly] {
   }
   .commitment-group .commitment-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px 12px;
+    gap: 14px 12px;
     padding: 16px;
-  }
-  .commitment-name {
-    grid-column: 1 / -1;
   }
   .commitment-name h3 {
     font-size: 13px;
   }
   .commitment-amount {
-    text-align: left;
+    text-align: right;
+  }
+  .commitment-actions {
+    width: 180px;
+    grid-template-columns: minmax(0, 1fr) 44px;
   }
   .commitment-actions > .button,
   .action-menu-trigger {
@@ -4067,6 +4198,18 @@ input[readonly] {
   display: grid;
   gap: 5px;
   overflow-wrap: anywhere;
+}
+.order-payment-status {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.order-payment-status .cell-sub {
+  margin: 0;
+  line-height: 1.6;
+}
+.order-mobile .order-payment-status {
+  margin-top: 12px;
 }
 .order-mobile {
   padding: 16px;

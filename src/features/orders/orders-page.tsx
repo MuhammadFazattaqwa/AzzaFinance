@@ -11,6 +11,8 @@ import {
   orderProgress,
   prepareOrderFulfillment,
   orderStockReady,
+  orderPaymentSummary,
+  orderSales,
 } from "./service";
 import { holidayOn } from "@/features/holidays/service";
 export function DistributionTabs({ orders = false }: { orders?: boolean }) {
@@ -32,6 +34,23 @@ const recipient = (s: State, o: CustomerOrder) =>
   o.kind === "direct"
     ? o.customer
     : (s.outlets.find((x) => x.id === o.outletId)?.name ?? "Lapak");
+function PaymentStatus({
+  payment: p,
+}: {
+  payment: ReturnType<typeof orderPaymentSummary>;
+}) {
+  return (
+    <div className="order-payment-status">
+      <StatusBadge tone={p.tone}>{p.status}</StatusBadge>
+      {p.total > 0 && (
+        <small className="cell-sub">
+          Terbayar {rupiah(p.cash + p.offsets)} dari {rupiah(p.total)}
+          {p.offsets > 0 ? ` · termasuk potongan ${rupiah(p.offsets)}` : ""}
+        </small>
+      )}
+    </div>
+  );
+}
 function OrderActions({
   state: s,
   order: o,
@@ -43,6 +62,8 @@ function OrderActions({
     lines = prepareOrderFulfillment(s, o, today());
   const firm = o.fulfillment === "sale",
     ready = lines.length > 0 && (!firm || orderStockReady(s, o, lines));
+  const payment = orderPaymentSummary(s, o),
+    sales = orderSales(s, o);
   return (
     <div className="row-actions">
       {o.status === "open" &&
@@ -70,6 +91,14 @@ function OrderActions({
               customer: o.customer,
               lines,
               note: o.note,
+              ...(firm
+                ? {
+                    amountReceived: lines.reduce(
+                      (n, l) => n + l.qty * l.price,
+                      0,
+                    ),
+                  }
+                : {}),
             }}
           />
         ) : (
@@ -77,6 +106,19 @@ function OrderActions({
             Siapkan stok
           </Link>
         ))}
+      {progress.remaining === 0 && payment.outstanding > 0 && sales[0] && (
+        <CommandButton
+          state={s}
+          kind="receipt"
+          label="Catat pembayaran"
+          initial={{
+            orderId: o.id,
+            outletId: sales[0].outletId,
+            amount: payment.outstanding,
+            note: `Pembayaran pesanan ${recipient(s, o)} #${o.id.slice(0, 8)}`,
+          }}
+        />
+      )}
       <Link className="text-link" href={`/records/${o.id}`}>
         Rincian
       </Link>
@@ -156,11 +198,13 @@ export function OrdersPage({
                 "Pemesan",
                 "Rencana kirim",
                 "Produk pesanan",
-                "Status",
+                "Penyerahan",
+                "Pembayaran",
                 "Tindakan",
               ]}
               rows={filtered.map((o) => {
                 const p = orderProgress(s, o),
+                  payment = orderPaymentSummary(s, o),
                   name = recipient(s, o),
                   holiday = holidayOn(s, o.dueDate),
                   details = (
@@ -213,6 +257,7 @@ export function OrdersPage({
                     </span>,
                     details,
                     badge,
+                    <PaymentStatus key="payment" payment={payment} />,
                     <OrderActions key="actions" state={s} order={o} />,
                   ],
                   mobile: (
@@ -226,6 +271,7 @@ export function OrdersPage({
                         {holiday ? " · Hari libur" : ""}
                       </p>
                       {details}
+                      <PaymentStatus payment={payment} />
                       <OrderActions state={s} order={o} />
                     </article>
                   ),
@@ -233,10 +279,9 @@ export function OrdersPage({
               })}
             />
             <p className="inline-note">
-              Pesanan pasti langsung terjual saat seluruh barang diserahkan.
-              Stok berkurang sesuai jumlah pesanan, tanpa menunggu laporan sisa
-              atau retur. Uang masuk sesuai pembayaran yang benar-benar
-              diterima.
+              Selesai berarti seluruh barang sudah diserahkan. Lihat kolom
+              pembayaran untuk status lunas. Uang masuk hanya sebesar pembayaran
+              yang dicatat; sisanya menjadi piutang.
             </p>
           </>
         )}
@@ -251,7 +296,8 @@ export function OrderDetail({
   state: State;
   order: CustomerOrder;
 }) {
-  const p = orderProgress(s, o);
+  const p = orderProgress(s, o),
+    payment = orderPaymentSummary(s, o);
   return (
     <>
       <PageHeader
@@ -264,6 +310,19 @@ export function OrderDetail({
         <Link className="text-link" href="/distribution?tab=orders">
           ← Kembali ke pesanan
         </Link>
+        <section className="panel detail-panel">
+          <h2>Pembayaran pesanan</h2>
+          <PaymentStatus payment={payment} />
+          <p>
+            Tagihan {rupiah(payment.total)} · sisa piutang{" "}
+            {rupiah(payment.outstanding)}.
+          </p>
+          <p className="subtle">
+            Status penyerahan barang dan pembayaran dicatat terpisah. Saat
+            menyerahkan pesanan, isi nominal uang yang benar-benar diterima dan
+            akun penerimanya.
+          </p>
+        </section>
         <section className="panel detail-panel">
           <h2>Produk dipesan</h2>
           {p.lines.map((l) => (

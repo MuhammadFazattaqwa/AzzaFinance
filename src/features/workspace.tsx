@@ -12,8 +12,6 @@ import {
 import type { State, Role } from "@/lib/domain/types";
 import {
   balance,
-  cashTotal,
-  savingsTotal,
   reserved,
   outletDue,
   saleDue,
@@ -58,6 +56,7 @@ import {
   openingCorrectionInput,
 } from "./materials/opening-correction";
 import { RecurringPage } from "./recurring/recurring-page";
+import { SavingsPage, SavingsDetail } from "./savings/savings-page";
 import { recurringBudget } from "./recurring/schedule";
 import { receiptDeductionCorrectionInput } from "./settlements/outlet-deduction";
 import { z } from "zod";
@@ -121,12 +120,6 @@ const titles: Record<string, [string, string, string, string]> = {
     "Ledger kas terposting dengan tautan ke sumber pencatatan.",
     "cash",
     "Catat transaksi",
-  ],
-  "finance/savings": [
-    "Tabungan",
-    "Tabungan dan pos virtual merupakan bagian dari total kas usaha.",
-    "transfer",
-    "Transfer tabungan",
   ],
   "finance/debts": [
     "Utang",
@@ -238,6 +231,20 @@ export function Workspace({
     );
   if (path.startsWith("records/"))
     return <RecordDetail state={s} id={path.split("/")[1]} role={role} />;
+  if (path === "finance/savings")
+    return <SavingsPage state={s} query={query} />;
+  const savingsDetail = path.match(
+    /^finance\/savings\/(accounts|pockets)\/([^/]+)$/,
+  );
+  if (savingsDetail)
+    return (
+      <SavingsDetail
+        state={s}
+        kind={savingsDetail[1] as "accounts" | "pockets"}
+        id={savingsDetail[2]}
+        query={query}
+      />
+    );
   if (path === "finance/recurring") {
     const date = z.iso.date().safeParse(query.date ?? today());
     if (!date.success)
@@ -855,81 +862,6 @@ export function Workspace({
         </>
       );
       break;
-    case "finance/savings":
-      content = (
-        <>
-          <AccountSummary state={s} actualCash={actualCash} />
-          <div className="section-actions">
-            {btn("pocket", "Alokasikan pos virtual")}
-          </div>
-          <div className="info-banner">
-            <ShieldCheck size={20} />
-            <span>
-              <strong>
-                {rupiah(savingsTotal(s))} tabungan · bagian dari{" "}
-                {rupiah(cashTotal(s))} total kas.
-              </strong>{" "}
-              Pos virtual pada rekening tabungan tidak dihitung sebagai tambahan
-              uang.
-            </span>
-          </div>
-          {table(
-            "Akun tabungan riil",
-            ["Akun", "Saldo", "Perlindungan"],
-            s.accounts
-              .filter((a) => a.kind === "savings")
-              .map((a) =>
-                row(
-                  a.id,
-                  [
-                    a.name,
-                    money(balance(s, a.id)),
-                    a.protected ? "Terlindungi" : "Dapat digunakan",
-                  ],
-                  a.name,
-                ),
-              ),
-          )}
-          {table(
-            "Pos virtual",
-            [
-              "Pos / akun sumber",
-              "Dialokasikan",
-              "Target",
-              "Status",
-              "Tindakan",
-            ],
-            s.pockets.map((p) =>
-              row(
-                p.id,
-                [
-                  <span key="n">
-                    <strong>{p.name}</strong>
-                    <small className="cell-sub">
-                      {s.accounts.find((a) => a.id === p.accountId)?.name}
-                    </small>
-                  </span>,
-                  money(p.amount),
-                  p.target ? (
-                    <div key="p" className="target-progress">
-                      <span>{rupiah(p.target)}</span>
-                      <progress max={p.target} value={p.amount} />
-                    </div>
-                  ) : (
-                    "Belum ditetapkan"
-                  ),
-                  <StatusBadge key="s" tone={p.protected ? "info" : "neutral"}>
-                    {p.protected ? "Terlindungi" : "Fleksibel"}
-                  </StatusBadge>,
-                  btn("pocket", "Ubah / lepaskan", p, "ghost"),
-                ],
-                p.name,
-              ),
-            ),
-          )}
-        </>
-      );
-      break;
     case "finance/debts":
       content = (
         <>
@@ -1435,20 +1367,22 @@ function AccountSummary({
         <strong>{rupiah(actualCash)}</strong>
         <span>Termasuk rekening & tabungan</span>
       </div>
-      {s.accounts.map((a) => (
-        <div className="account-card" key={a.id}>
-          <Landmark size={18} />
-          <small>{a.name}</small>
-          <strong>{rupiah(balance(s, a.id))}</strong>
-          <span>
-            {role !== "owner"
-              ? "Alokasi dana dikelola pemilik"
-              : a.protected
-                ? "Dana terlindungi"
-                : `Dialokasikan ${rupiah(reserved(s, a.id))}`}
-          </span>
-        </div>
-      ))}
+      {s.accounts
+        .filter((a) => !a.archived || balance(s, a.id) !== 0)
+        .map((a) => (
+          <div className="account-card" key={a.id}>
+            <Landmark size={18} />
+            <small>{a.name}</small>
+            <strong>{rupiah(balance(s, a.id))}</strong>
+            <span>
+              {role !== "owner"
+                ? "Alokasi dana dikelola pemilik"
+                : a.protected
+                  ? "Dana terlindungi"
+                  : `Dialokasikan ${rupiah(reserved(s, a.id))}`}
+            </span>
+          </div>
+        ))}
     </div>
   );
 }

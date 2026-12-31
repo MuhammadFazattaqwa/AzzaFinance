@@ -1,7 +1,48 @@
 import type { CustomerOrder, State } from "@/lib/domain/types";
 import { assert } from "@/lib/domain/errors";
-import { sum } from "@/lib/domain/finance";
+import { sum, saleDue } from "@/lib/domain/finance";
 import { lotStock } from "@/lib/domain/product-stock";
+
+export function orderSales(s: State, order: CustomerOrder) {
+  const deliveries = new Set(
+    s.deliveries.filter((d) => d.orderId === order.id).map((d) => d.id),
+  );
+  const reconciliations = new Set(
+    s.reconciliations
+      .filter((r) => deliveries.has(r.deliveryId))
+      .map((r) => r.id),
+  );
+  return s.sales.filter(
+    (sale) => sale.orderId === order.id || reconciliations.has(sale.source),
+  );
+}
+export function orderPaymentSummary(s: State, order: CustomerOrder) {
+  const sales = orderSales(s, order);
+  const ids = new Set(sales.map((sale) => sale.id));
+  const total = sum(sales.map((sale) => sale.amount));
+  const cash = sum(
+    s.allocations.filter((a) => ids.has(a.saleId)).map((a) => a.amount),
+  );
+  const offsets = sum(
+    s.offsetAllocations.filter((a) => ids.has(a.saleId)).map((a) => a.amount),
+  );
+  const outstanding = sum(sales.map((sale) => saleDue(s, sale.id)));
+  const status =
+    total === 0
+      ? "Belum ditagihkan"
+      : outstanding === 0
+        ? "Lunas"
+        : cash + offsets > 0
+          ? "Dibayar sebagian"
+          : "Belum dibayar";
+  const tone =
+    total === 0
+      ? ("neutral" as const)
+      : outstanding === 0
+        ? ("success" as const)
+        : ("warning" as const);
+  return { total, cash, offsets, outstanding, status, tone };
+}
 
 export function orderProgress(s: State, order: CustomerOrder) {
   const lines = order.lines.map((line) => {

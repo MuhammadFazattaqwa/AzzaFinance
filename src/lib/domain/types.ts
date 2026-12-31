@@ -25,6 +25,8 @@ export type Outlet = Entity & {
   prices: Record<string, number>;
 };
 export type Account = Entity & {
+  archived?: boolean;
+  isSettlement?: boolean;
   name: string;
   kind: "cash" | "bank" | "savings";
   protected: boolean;
@@ -142,6 +144,7 @@ export type Loss = Entity & {
   cost: number;
 };
 export type Receipt = Entity & {
+  orderId?: string;
   grossAmount?: number;
   source: string;
   date: string;
@@ -156,6 +159,7 @@ export type Allocation = Entity & {
   amount: number;
 };
 export type Pocket = Entity & {
+  archived?: boolean;
   name: string;
   accountId: string;
   amount: number;
@@ -214,6 +218,8 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  accountChange?: { accountId: string; before: Account; after: Account };
+  pocketChange?: { pocketId: string; before: Pocket; after: Pocket };
   returnStockRecovery?: {
     lotId: string;
     returns: { source: string; qty: number; date: string }[];

@@ -200,6 +200,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("accountPolicy"),
+    archived: z.boolean().optional(),
     accountId: id,
     protected: z.boolean(),
     reason: name,
@@ -245,6 +246,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("account"),
+    id: id.optional(),
     name,
     kind: z.enum(["cash", "bank", "savings"]),
     protected: z.boolean(),
@@ -387,6 +389,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("receipt"),
+    orderId: id.optional(),
     receiptBasis: z.enum(["gross", "net"]).optional(),
     autoAllocate: z.boolean().optional(),
     deduction: deduction.optional(),
@@ -422,6 +425,9 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("pocket"),
+    archived: z.boolean().optional(),
+    expectedAmount: money.optional(),
+    reason: name.optional(),
     id: id.optional(),
     accountId: id,
     name,

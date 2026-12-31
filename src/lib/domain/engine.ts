@@ -43,9 +43,13 @@ import { allocateProductStock } from "./product-selection";
 import { validateProductionTargets } from "@/features/production/targets";
 import { correctDelivery } from "@/features/distribution/posting";
 import { postOrder, cancelOrder } from "@/features/orders/posting";
-import { validateOrderFulfillment } from "@/features/orders/service";
+import {
+  validateOrderFulfillment,
+  orderSales,
+} from "@/features/orders/service";
 import { postHoliday, cancelHoliday } from "@/features/holidays/posting";
 import { skippedOnHoliday } from "@/features/holidays/service";
+import { accountArchiveReason, accountName } from "@/features/savings/service";
 import { nextDayReturnDate } from "@/features/settlements/return-policy";
 import { legacyReturnRecovery } from "@/features/settlements/legacy-returns";
 import { productionStockCorrection } from "@/features/production/stock-correction";
@@ -105,6 +109,10 @@ function ledger(
   description: string,
 ) {
   const account = find(s.accounts, accountId);
+  assert(
+    !account.archived,
+    "Akun sudah dihapus dari daftar aktif. Pulihkan atau pilih akun lain.",
+  );
   assert(Number.isSafeInteger(amount), "Nominal di luar batas aman.");
   if (amount < 0) {
     assert(
@@ -274,7 +282,7 @@ export function execute(
     ].includes(c.type)
   )
     checkDate(s, c.date);
-  const reason = "reason" in c ? c.reason : "note" in c ? c.note : "";
+  const reason = ("reason" in c ? c.reason : "note" in c ? c.note : "") ?? "";
   if (c.type === "delivery" || c.type === "directSale") {
     assert(
       !(c.productLines && c.lines.length),
@@ -687,9 +695,34 @@ export function execute(
         });
       break;
     }
-    case "accountPolicy":
-      find(s.accounts, c.accountId).protected = c.protected;
+    case "accountPolicy": {
+      const account = find(s.accounts, c.accountId);
+      if (c.archived === true) {
+        const reason = accountArchiveReason(s, account);
+        assert(!reason, reason);
+        account.archived = true;
+      }
+      if (c.archived === false) {
+        assert(
+          !s.accounts.some(
+            (a) =>
+              a.id !== account.id &&
+              !a.archived &&
+              accountName(a.name) === accountName(account.name),
+          ),
+          "Nama akun sudah dipakai. Ubah nama akun yang dihapus sebelum memulihkannya.",
+        );
+        account.archived = false;
+        if (
+          s.accounts.some(
+            (a) => a.id !== account.id && !a.archived && a.isSettlement,
+          )
+        )
+          account.isSettlement = false;
+      }
+      account.protected = c.protected;
       break;
+    }
     case "product": {
       if (
         c.id &&
@@ -798,12 +831,40 @@ export function execute(
       else s.outlets.push({ id: source, ...values });
       break;
     }
-    case "account":
+    case "account": {
+      const old = c.id ? find(s.accounts, c.id) : undefined;
+      if (!old || accountName(old.name) !== accountName(c.name))
+        assert(
+          !s.accounts.some(
+            (a) =>
+              a.id !== c.id &&
+              !a.archived &&
+              accountName(a.name) === accountName(c.name),
+          ),
+          "Nama akun sudah digunakan. Beri nama yang berbeda agar mudah dipilih.",
+        );
+      if (old) {
+        assert(
+          c.opening === 0,
+          "Mengubah akun tidak boleh memasukkan saldo awal lagi. Gunakan transaksi atau transfer untuk perubahan saldo.",
+        );
+        if (accountName(old.name) === "DANA SETORAN") old.isSettlement = true;
+        Object.assign(old, {
+          name: c.name,
+          kind: c.kind,
+          protected: c.protected,
+        });
+        break;
+      }
       s.accounts.push({
         id: source,
         name: c.name,
         kind: c.kind,
         protected: c.protected,
+        ...(accountName(c.name) === "DANA SETORAN" &&
+        !s.accounts.some((a) => !a.archived && a.isSettlement)
+          ? { isSettlement: true }
+          : {}),
       });
       if (c.opening)
         s.ledger.push({
@@ -816,6 +877,7 @@ export function execute(
           description: "Saldo pembukaan — bukan pendapatan",
         });
       break;
+    }
     case "openingMaterial": {
       const m = find(s.materials, c.materialId);
       assert(
@@ -1385,6 +1447,27 @@ export function execute(
       break;
     }
     case "receipt": {
+      const order = c.orderId ? find(s.orders, c.orderId) : undefined;
+      const targetSales = order ? orderSales(s, order) : [];
+      if (order) {
+        assert(
+          !c.deduction,
+          "Pembayaran pesanan dicatat sesuai kas diterima, tanpa potongan tanggungan.",
+        );
+        assert(
+          targetSales.length > 0 &&
+            targetSales.every((sale) => sale.outletId === c.outletId),
+          "Tujuan pembayaran tidak sesuai tagihan pesanan.",
+        );
+        assert(
+          c.amount <= sum(targetSales.map((sale) => saleDue(s, sale.id))),
+          "Pembayaran melebihi sisa tagihan pesanan. Muat ulang sebelum membayar.",
+        );
+        assert(
+          targetSales.every((sale) => sale.date <= c.date),
+          "Tanggal pembayaran tidak boleh sebelum penyerahan pesanan.",
+        );
+      }
       if (c.deduction)
         postRecurringPayment(
           s,
@@ -1405,8 +1488,8 @@ export function execute(
         c.deduction?.amount ?? 0,
         c.receiptBasis,
       );
-      if (netAmount)
-        receive(
+      if (netAmount) {
+        const receipt = receive(
           s,
           source,
           c.date,
@@ -1416,7 +1499,21 @@ export function execute(
           c.note,
           c.receiptBasis === "gross" ? c.amount : undefined,
         );
-      if (c.deduction || c.autoAllocate) allocateOutlet(s, c.outletId);
+        if (order) {
+          receipt.orderId = order.id;
+          s.ledger.at(-1)!.description =
+            `Pembayaran pesanan · ${find(s.outlets, c.outletId).name}`;
+          for (const sale of targetSales) {
+            const amount = Math.min(
+              receiptFree(s, receipt.id),
+              saleDue(s, sale.id),
+            );
+            if (amount > 0) allocate(s, receipt.id, sale.id, amount);
+          }
+        }
+      }
+      if (!order && (c.deduction || c.autoAllocate))
+        allocateOutlet(s, c.outletId);
       break;
     }
     case "allocate":
@@ -1473,11 +1570,31 @@ export function execute(
       break;
     case "pocket": {
       const a = find(s.accounts, c.accountId);
-      assert(
-        !a.protected,
-        "Pos virtual tidak dapat dibuat di akun terlindungi.",
-      );
       const old = c.id ? find(s.pockets, c.id) : null;
+      assert(
+        !a.archived,
+        "Pulihkan akun sumber sebelum mengelola pos tabungan.",
+      );
+      assert(
+        !a.protected || (old && c.amount <= old.amount),
+        "Pos virtual tidak dapat dibuat atau ditambah di akun terlindungi.",
+      );
+      assert(
+        !old?.archived || c.archived === false,
+        "Pos sudah dihapus. Pulihkan sebelum mengubah alokasinya.",
+      );
+      if (c.archived === true) {
+        assert(
+          old && c.amount === 0 && c.expectedAmount === old.amount,
+          "Alokasi pos berubah. Muat ulang sebelum menghapus pos.",
+        );
+        assert(c.reason, "Isi alasan penghapusan pos.");
+      }
+      if (c.archived === false && old?.archived)
+        assert(
+          c.amount === 0,
+          "Pemulihan pos dimulai dari Rp0. Alokasikan dana setelah dipulihkan.",
+        );
       assert(
         !old || old.accountId === c.accountId,
         "Akun pos tidak dapat diubah.",
@@ -1492,6 +1609,7 @@ export function execute(
         amount: c.amount,
         target: c.target,
         protected: c.protected,
+        ...(c.archived !== undefined ? { archived: c.archived } : {}),
       };
       if (old) Object.assign(old, values);
       else s.pockets.push({ id: source, ...values });
@@ -1793,7 +1911,7 @@ export function execute(
       );
       if (c.amountReceived) {
         assert(c.accountId, "Pilih akun penerima.");
-        receive(
+        const receipt = receive(
           s,
           source,
           c.date,
@@ -1802,6 +1920,17 @@ export function execute(
           c.amountReceived,
           "Penjualan langsung",
         );
+        if (c.orderId) {
+          receipt.orderId = c.orderId;
+          s.ledger.at(-1)!.description = `Pembayaran pesanan · ${outlet.name}`;
+          for (const sale of s.sales.filter((sale) => sale.source === source)) {
+            const amount = Math.min(
+              receiptFree(s, receipt.id),
+              saleDue(s, sale.id),
+            );
+            if (amount > 0) allocate(s, receipt.id, sale.id, amount);
+          }
+        }
         allocateOutlet(s, outlet.id);
       }
       break;
@@ -1848,6 +1977,31 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...((c.type === "account" && c.id) || c.type === "accountPolicy"
+      ? {
+          accountChange: {
+            accountId: c.type === "account" ? c.id! : c.accountId,
+            before: structuredClone(
+              find(
+                previous.accounts,
+                c.type === "account" ? c.id! : c.accountId,
+              ),
+            ),
+            after: structuredClone(
+              find(s.accounts, c.type === "account" ? c.id! : c.accountId),
+            ),
+          },
+        }
+      : {}),
+    ...(c.type === "pocket" && c.id
+      ? {
+          pocketChange: {
+            pocketId: c.id,
+            before: structuredClone(find(previous.pockets, c.id)),
+            after: structuredClone(find(s.pockets, c.id)),
+          },
+        }
+      : {}),
     ...(c.type === "deliveryCorrection"
       ? {
           deliveryCorrection: {

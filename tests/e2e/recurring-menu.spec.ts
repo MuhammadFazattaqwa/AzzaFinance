@@ -240,11 +240,9 @@ test("BELANJA can exceed its budget and record further spending with the correct
   page,
 }) => {
   const f = await mount(page, true),
-    row = page
-      .locator(".commitment-row")
-      .filter({
-        has: page.getByRole("heading", { name: "BELANJA", exact: true }),
-      });
+    row = page.locator(".commitment-row").filter({
+      has: page.getByRole("heading", { name: "BELANJA", exact: true }),
+    });
   for (const [name, amount] of [
     ["Bayar", 66000],
     ["Tambah belanja", 10000],
@@ -266,7 +264,7 @@ test("BELANJA can exceed its budget and record further spending with the correct
     await expect(row.getByText("Terbayar", { exact: true })).toBeVisible();
   }
   await expect(row).toContainText("Rp76.000");
-  await expect(row).toContainText("lebih Rp26.000");
+  await expect(row).toContainText("Lebih Rp26.000");
   expect(
     f.state.recurringCharges.find(
       (c) =>
@@ -275,4 +273,59 @@ test("BELANJA can exceed its budget and record further spending with the correct
     )?.amount,
   ).toBe(50000);
   expect(f.state.ledger.reduce((n, e) => n + e.amount, 0)).toBe(124000);
+  const saved = structuredClone(f.state);
+  for (const width of [1700, 1280, 1100, 1024, 900, 768, 640, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const problems = await page.locator(".commitment-row").evaluateAll((rows) =>
+      rows.flatMap((row) => {
+        const boxes = [...row.children].map((node) => ({
+            node,
+            rect: node.getBoundingClientRect(),
+          })),
+          issues: string[] = [];
+        const bounds = row.getBoundingClientRect();
+        for (let i = 0; i < boxes.length; i++) {
+          const { node, rect } = boxes[i];
+          if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1)
+            issues.push(`${node.className}: outside row`);
+          for (let j = i + 1; j < boxes.length; j++) {
+            const other = boxes[j];
+            if (
+              Math.min(rect.right, other.rect.right) -
+                Math.max(rect.left, other.rect.left) >
+                1 &&
+              Math.min(rect.bottom, other.rect.bottom) -
+                Math.max(rect.top, other.rect.top) >
+                1
+            )
+              issues.push(
+                `${node.className}: overlaps ${other.node.className}`,
+              );
+          }
+        }
+        for (const node of row.querySelectorAll<HTMLElement>(
+          ".commitment-actions > .button,.action-menu-trigger,.commitment-budget span",
+        )) {
+          const rect = node.getBoundingClientRect(),
+            parent = node
+              .closest(".commitment-actions,.commitment-name")!
+              .getBoundingClientRect();
+          if (
+            rect.left < parent.left - 1 ||
+            rect.right > parent.right + 1 ||
+            node.scrollWidth > node.clientWidth + 1
+          )
+            issues.push(`${node.className}: clipped control or metadata`);
+        }
+        return issues;
+      }),
+    );
+    expect(problems, `Layout at ${width}px`).toEqual([]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  expect(f.state).toEqual(saved);
 });

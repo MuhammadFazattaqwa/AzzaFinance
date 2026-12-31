@@ -203,6 +203,25 @@ export function RecurringPage({
                                 <ArrowUpRight size={12} />
                               </Link>
                             )}
+                            {isActualBelanja(rule) &&
+                              paymentState.row &&
+                              paymentState.row.paid > 0 && (
+                                <p className="commitment-budget">
+                                  <span>
+                                    Anggaran {rupiah(paymentState.row.amount)}
+                                  </span>
+                                  {paymentState.row.paid >
+                                    paymentState.row.amount && (
+                                    <span className="commitment-budget-over">
+                                      Lebih{" "}
+                                      {rupiah(
+                                        paymentState.row.paid -
+                                          paymentState.row.amount,
+                                      )}
+                                    </span>
+                                  )}
+                                </p>
+                              )}
                           </div>
                           <div className="commitment-amount">
                             <strong>
@@ -222,17 +241,6 @@ export function RecurringPage({
                                 ? `Untuk ${dateLabel(due.date)}`
                                 : `Tinjauan ${dateLabel(date)}`}
                             </small>
-                            {isActualBelanja(rule) &&
-                              paymentState.row &&
-                              paymentState.row.paid > 0 && (
-                                <small>
-                                  Anggaran {rupiah(paymentState.row.amount)}
-                                  {paymentState.row.paid >
-                                  paymentState.row.amount
-                                    ? ` · lebih ${rupiah(paymentState.row.paid - paymentState.row.amount)}`
-                                    : ""}
-                                </small>
-                              )}
                             {paymentState.row &&
                               paymentState.row.paid > 0 &&
                               paymentState.row.remaining > 0 && (
@@ -240,6 +248,14 @@ export function RecurringPage({
                                   Sudah dibayar {rupiah(paymentState.row.paid)}
                                 </small>
                               )}
+                          </div>
+                          <div className="commitment-state">
+                            <StatusBadge tone={paymentState.tone}>
+                              {paymentState.label}
+                            </StatusBadge>
+                            {due && due.date !== date && (
+                              <small>{dateLabel(date)}</small>
+                            )}
                           </div>
                           <div className="commitment-actions">
                             {attendanceUnknown ? (
@@ -261,16 +277,7 @@ export function RecurringPage({
                                   due.date < date ? "Bayar tunggakan" : "Bayar"
                                 }
                               />
-                            ) : (
-                              <StatusBadge tone={paymentState.tone}>
-                                {paymentState.label}
-                              </StatusBadge>
-                            )}
-                            {due && paymentState.label === "Terbayar" && (
-                              <StatusBadge tone="success">
-                                Terbayar · {dateLabel(date)}
-                              </StatusBadge>
-                            )}
+                            ) : null}
                             {!due &&
                               paymentState.label === "Terbayar" &&
                               canAddBelanja(s, rule, date) && (
@@ -282,12 +289,6 @@ export function RecurringPage({
                                   label="Tambah belanja"
                                   variant="secondary"
                                 />
-                              )}
-                            {due &&
-                              paymentState.label === "Terbayar sebagian" && (
-                                <StatusBadge tone="warning">
-                                  Terbayar sebagian
-                                </StatusBadge>
                               )}
                             <ActionMenu label={`Pengaturan ${rule.name}`}>
                               <CommandButton

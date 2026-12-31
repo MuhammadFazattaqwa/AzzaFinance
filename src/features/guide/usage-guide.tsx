@@ -209,9 +209,12 @@ export function UsageGuide({ role }: { role: Role }) {
                 kirim. Pesanan belum mengubah stok atau uang. Saat seluruh
                 barang siap, tekan <strong>Serahkan pesanan</strong>. Semua
                 jumlah pesanan langsung tercatat terjual, termasuk pesanan
-                lapak, tanpa laporan sisa atau retur. Isi uang yang benar-benar
-                diterima; bagian yang belum dibayar menjadi piutang. Stok
-                berkurang hanya sebesar pesanan, bukan seluruh stok gudang.
+                lapak, tanpa laporan sisa atau retur. Nominal pembayaran penuh
+                otomatis terisi; periksa akun penerima, lalu simpan agar uang
+                masuk tercatat. Sesuaikan nominal jika uang aktual berbeda;
+                bagian yang belum dibayar menjadi piutang. Status pembayaran
+                terlihat terpisah dari penyerahan barang. Stok berkurang hanya
+                sebesar pesanan, bukan seluruh stok gudang.
               </p>
               <ol>
                 <li>
@@ -444,10 +447,13 @@ export function UsageGuide({ role }: { role: Role }) {
             <details>
               <summary>Bagaimana mencatat tabungan?</summary>
               <p>
-                Siapkan akun tabungan riil di Pengaturan, lalu gunakan transfer
-                pada menu Transaksi jika memindahkan uang dari kas/rekening ke
-                tabungan. Total uang usaha tetap sama. Pos virtual hanya membagi
-                tujuan penggunaan uang yang sudah ada.{" "}
+                Buka Tabungan, pilih Tambah tabungan, lalu Transfer uang dari
+                kas/rekening ke tabungan. Total uang usaha tetap sama. Setiap
+                akun memiliki Rincian, Ubah nama/jenis, dan Hapus. Sebelum
+                menghapus akun, pindahkan seluruh saldo dan hapus pos yang
+                terkait; riwayat tetap tersedia dan akun bisa dipulihkan. Pos
+                tabungan opsional hanya menyisihkan uang yang sudah ada.
+                Menghapus pos melepas alokasinya tanpa mengurangi kas.{" "}
                 <Link href="/finance/savings">Buka Tabungan →</Link>
               </p>
             </details>

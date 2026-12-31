@@ -128,7 +128,7 @@ function PaymentForm({
   );
   const [date, setDate] = useState(today()),
     [accountId, setAccount] = useState(
-      s.accounts.find((a) => !a.protected)?.id ?? "",
+      s.accounts.find((a) => !a.protected && !a.archived)?.id ?? "",
     );
   const [review, setReview] = useState(false),
     [busy, setBusy] = useState(false),
@@ -338,7 +338,7 @@ function PaymentForm({
                     >
                       <option value="">Pilih sumber dana</option>
                       {s.accounts
-                        .filter((a) => !a.protected)
+                        .filter((a) => !a.protected && !a.archived)
                         .map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name} · {rupiah(balance(s, a.id))}

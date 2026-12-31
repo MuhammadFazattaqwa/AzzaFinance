@@ -18,7 +18,7 @@ import { productionStockCorrectionInput } from "@/features/production/stock-corr
 import { dailyMaterialPurchases } from "@/features/materials/daily-purchases";
 import { receiptDeductionCorrectionInput } from "@/features/settlements/outlet-deduction";
 import { receiptNet, receiptFree, receiptDeducted } from "@/lib/domain/finance";
-import { orderProgress } from "@/features/orders/service";
+import { orderProgress, orderPaymentSummary } from "@/features/orders/service";
 import { recurringAgenda } from "@/features/recurring/schedule";
 import { productStock } from "@/lib/domain/product-stock";
 import { deliveryEditInput } from "@/features/distribution/correction";
@@ -124,6 +124,146 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("persists account edits and reversible removal without changing cash history or allowing operator access", async () => {
+    const b = randomUUID(),
+      u = randomUUID(),
+      op = randomUUID();
+    await db.query("insert into auth.users(id) values($1),($2)", [u, op]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Pengelolaan tabungan uji",
+    ]);
+    await db.query("insert into public.memberships values($1,$2,'operator')", [
+      b,
+      op,
+    ]);
+    let current = emptyState(b);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(current, { date: today(), key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        current.revision,
+        JSON.stringify(r.state),
+      ]);
+      const persisted = (
+        await db.query<{ state: State }>(
+          "select public.read_business($1,$2) as state",
+          [b, u],
+        )
+      ).rows[0].state;
+      expect(persisted).toEqual(r.state);
+      current = persisted;
+      return r.sourceId;
+    };
+    const cash = await save({
+      type: "account",
+      name: "DANA SETORAN",
+      kind: "cash",
+      opening: 50000,
+      protected: false,
+    });
+    const savings = await save({
+      type: "account",
+      name: "Tabungan",
+      kind: "bank",
+      opening: 0,
+      protected: false,
+    });
+    await save({
+      type: "transfer",
+      fromId: cash,
+      toId: savings,
+      amount: 10000,
+    });
+    const ledgerBefore = structuredClone(current.ledger);
+    await save({
+      type: "account",
+      id: savings,
+      name: "Tabungan keluarga",
+      kind: "savings",
+      opening: 0,
+      protected: false,
+    });
+    expect(current.ledger).toEqual(ledgerBefore);
+    expect(current.operations.at(-1)?.accountChange).toMatchObject({
+      before: { kind: "bank" },
+      after: { kind: "savings" },
+    });
+    const pId = await save({
+      type: "pocket",
+      name: "Beli alat",
+      accountId: savings,
+      amount: 5000,
+      target: 20000,
+      protected: true,
+    });
+    await save({
+      type: "pocket",
+      ...current.pockets.find((p) => p.id === pId)!,
+      archived: true,
+      amount: 0,
+      expectedAmount: 5000,
+      reason: "Lepas alokasi pos",
+    });
+    expect(current.pockets.find((p) => p.id === pId)).toMatchObject({
+      archived: true,
+      amount: 0,
+    });
+    expect(current.ledger).toEqual(ledgerBefore);
+    await save({
+      type: "transfer",
+      fromId: savings,
+      toId: cash,
+      amount: 10000,
+    });
+    const ledgerFinal = structuredClone(current.ledger);
+    await save({
+      type: "accountPolicy",
+      accountId: savings,
+      archived: true,
+      protected: false,
+      reason: "Hapus akun kosong",
+    });
+    expect(current.accounts.find((a) => a.id === savings)?.archived).toBe(true);
+    expect(current.ledger).toEqual(ledgerFinal);
+    const forged = execute(
+      current,
+      {
+        type: "accountPolicy",
+        date: today(),
+        key: randomUUID(),
+        accountId: savings,
+        archived: false,
+        protected: false,
+        reason: "Pulihkan akun",
+      },
+      a,
+    ).state;
+    forged.operations.at(-1)!.actorId = op;
+    forged.audit.at(-1)!.actorId = op;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        op,
+        current.revision,
+        JSON.stringify(forged),
+      ]),
+    ).rejects.toThrow("owner_required");
+    await save({
+      type: "accountPolicy",
+      accountId: savings,
+      archived: false,
+      protected: false,
+      reason: "Pulihkan akun",
+    });
+    expect(current.ledger).toEqual(ledgerFinal);
+    expect(current.accounts.find((a) => a.id === savings)?.archived).toBe(
+      false,
+    );
+  });
   it("records actual BELANJA above budget while preserving the fixed-payment and cash-integrity guards", async () => {
     const b = randomUUID(),
       u = randomUUID();
@@ -772,6 +912,26 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       amount: 25000,
     });
     expect(s.receipts[0].amount).toBe(10000);
+    const beforePayment = structuredClone(s);
+    await save({
+      type: "receipt",
+      orderId,
+      outletId,
+      accountId,
+      amount: 15000,
+      note: "Pelunasan pesanan",
+    });
+    expect(orderPaymentSummary(s, s.orders[0])).toMatchObject({
+      status: "Lunas",
+      total: 25000,
+      cash: 25000,
+      outstanding: 0,
+    });
+    expect(s.receipts.at(-1)?.orderId).toBe(orderId);
+    expect(s.lots).toEqual(beforePayment.lots);
+    expect(s.sales).toEqual(beforePayment.sales);
+    expect(s.movements).toEqual(beforePayment.movements);
+    expect(s.ledger.reduce((n, e) => n + e.amount, 0)).toBe(25000);
   });
   it("preserves legacy partial outlet orders alongside firm direct orders and rejects historical edits", async () => {
     const b = randomUUID(),

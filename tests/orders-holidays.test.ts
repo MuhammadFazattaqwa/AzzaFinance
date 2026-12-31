@@ -7,6 +7,7 @@ import { balance, outletDue } from "@/lib/domain/finance";
 import {
   orderProgress,
   prepareOrderFulfillment,
+  orderPaymentSummary,
 } from "@/features/orders/service";
 import {
   recurringAgenda,
@@ -316,6 +317,129 @@ describe("Additional orders", () => {
   });
 });
 describe("Firm orders are complete sales on handover", () => {
+  it("records confirmed payment of a completed order without reselling or deducting stock again", () => {
+    const f = fixture(),
+      id = f.order("outlet", 100, true);
+    f.post({
+      type: "directSale",
+      orderId: id,
+      outletId: f.outletId,
+      amountReceived: 0,
+      lines: [{ lotId: f.lotId, qty: 100, price: 2200 }],
+    });
+    expect(orderPaymentSummary(f.state, f.state.orders[0])).toMatchObject({
+      status: "Belum dibayar",
+      total: 220000,
+      cash: 0,
+      outstanding: 220000,
+    });
+    const before = structuredClone(f.state),
+      command = {
+        type: "receipt",
+        key: randomUUID(),
+        orderId: id,
+        outletId: f.outletId,
+        accountId: f.accountId,
+        amount: 220000,
+        autoAllocate: true,
+      };
+    f.post(command);
+    f.post(command);
+    expect(balance(f.state, f.accountId)).toBe(720000);
+    expect(orderPaymentSummary(f.state, f.state.orders[0])).toMatchObject({
+      status: "Lunas",
+      cash: 220000,
+      outstanding: 0,
+    });
+    for (const k of [
+      "lots",
+      "sales",
+      "deliveries",
+      "batches",
+      "reconciliations",
+    ] as const)
+      expect(f.state[k]).toEqual(before[k]);
+    expect(f.state.receipts.at(-1)?.orderId).toBe(id);
+    expect(f.state.ledger.at(-1)?.description).toContain("Pembayaran pesanan");
+    const saved = structuredClone(f.state);
+    expect(() => f.post({ ...command, key: randomUUID() })).toThrow(
+      "melebihi sisa tagihan",
+    );
+    expect(f.state).toEqual(saved);
+  });
+  it("allocates handover cash to its own order before older consignment debt", () => {
+    const f = fixture(),
+      oldDelivery = f.post({
+        type: "delivery",
+        outletId: f.outletId,
+        lines: [{ lotId: f.lotId, qty: 20, price: 2200 }],
+      });
+    f.post({
+      type: "reconcile",
+      deliveryId: oldDelivery,
+      salesDate: today(),
+      receiptDate: today(),
+      receipt: 0,
+      lines: [
+        {
+          lineId: f.state.deliveries[0].lines[0].id,
+          sold: 20,
+          returned: 0,
+          damaged: 0,
+          remaining: 0,
+        },
+      ],
+    });
+    const id = f.order("outlet", 100, true);
+    f.post({
+      type: "directSale",
+      orderId: id,
+      outletId: f.outletId,
+      accountId: f.accountId,
+      amountReceived: 220000,
+      lines: [{ lotId: f.lotId, qty: 100, price: 2200 }],
+    });
+    expect(orderPaymentSummary(f.state, f.state.orders[0])).toMatchObject({
+      status: "Lunas",
+      cash: 220000,
+      outstanding: 0,
+    });
+    expect(outletDue(f.state, f.outletId)).toBe(44000);
+  });
+  it("keeps targeted order receipts separate from earlier unpaid sales and rejects mismatched outlets", () => {
+    const f = fixture(),
+      first = f.order("outlet", 20, true);
+    f.post({
+      type: "directSale",
+      orderId: first,
+      outletId: f.outletId,
+      amountReceived: 0,
+      lines: [{ lotId: f.lotId, qty: 20, price: 2200 }],
+    });
+    const second = f.order("outlet", 100, true);
+    f.post({
+      type: "directSale",
+      orderId: second,
+      outletId: f.outletId,
+      amountReceived: 0,
+      lines: [{ lotId: f.lotId, qty: 100, price: 2200 }],
+    });
+    const command = {
+      type: "receipt",
+      orderId: second,
+      outletId: f.outletId,
+      accountId: f.accountId,
+      amount: 220000,
+    };
+    expect(() => f.post({ ...command, outletId: randomUUID() })).toThrow(
+      "Tujuan pembayaran tidak sesuai",
+    );
+    f.post(command);
+    expect(orderPaymentSummary(f.state, f.state.orders[1]).outstanding).toBe(0);
+    expect(orderPaymentSummary(f.state, f.state.orders[0]).outstanding).toBe(
+      44000,
+    );
+  });
   it("sells the complete outlet order immediately, with zero consignment stock and no invented cash", () => {
     const f = fixture(),
       id = f.order("outlet", 200, true);
