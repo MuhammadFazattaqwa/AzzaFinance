@@ -347,6 +347,17 @@ export function UsageGuide({ role }: { role: Role }) {
                   arisan, dan belanja tetap berkelanjutan.
                 </p>
                 <p className="guide-note">
+                  Untuk memeriksa dan mengekspor riwayat, buka{" "}
+                  <Link href="/reports?view=recurring">
+                    Laporan → Tanggungan
+                  </Link>
+                  . Pilih Pembayaran tanggungan untuk melihat tanggal bayar,
+                  tanggal kewajiban, nominal, dan sumber dana. Pilih Jadwal
+                  tanggungan untuk melihat yang terbayar, sebagian, atau belum
+                  dibayar sampai akhir periode. Potongan Mama Titik tercatat
+                  sebagai potongan setoran, tanpa pembayaran kas kedua.
+                </p>
+                <p className="guide-note">
                   Saat usaha tutup, tekan <strong>Tandai libur</strong>. Pilih
                   tanggal mulai/akhir dan centang tanggungan yang tidak dibayar
                   pada rentang itu. Yang tidak dicentang tetap berjalan. Jadwal

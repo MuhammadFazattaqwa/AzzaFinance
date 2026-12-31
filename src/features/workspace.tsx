@@ -39,7 +39,10 @@ import {
   applicableFilter,
   report,
   type ReportFilter,
+  privateReport,
 } from "./reporting/service";
+import { RecurringReport } from "./reporting/recurring-report-page";
+import { salesReportRows } from "./reporting/sales-report";
 import { DailyBook } from "./reporting/daily-book";
 import { bookFilterSchema } from "./reporting/daily-book-service";
 import { EstimateEditor } from "./production/estimate-editor";
@@ -215,9 +218,7 @@ export function Workspace({
         "finance/recurring",
         "settings",
       ].some((p) => path === p || path.startsWith(p + "/"))) ||
-    (role !== "owner" &&
-      path === "reports" &&
-      ["debts", "savings"].includes(query.view ?? ""))
+    (role !== "owner" && path === "reports" && privateReport(query.view ?? ""))
   )
     return (
       <div className="empty-state">
@@ -1463,11 +1464,10 @@ function Reports({
     ["production", "Produksi"],
     ["returns", "Retur"],
     ["receivables", "Piutang"],
+    ["recurring", "Tanggungan"],
     ["debts", "Utang"],
     ["savings", "Tabungan"],
-  ].filter(
-    ([view]) => role === "owner" || !["debts", "savings"].includes(view),
-  );
+  ].filter(([view]) => role === "owner" || !privateReport(view));
   const qs = new URLSearchParams(
     Object.entries(query).filter((e): e is [string, string] => Boolean(e[1])),
   );
@@ -1488,30 +1488,22 @@ function Reports({
       "Lapak / pelanggan",
       "Produk",
       "Qty",
+      "Harga setoran / unit",
       "Omzet",
-      "HPP",
-      "Status",
       "Sumber",
     ];
-    rows = r.sales.map((x) => ({
+    rows = salesReportRows(s, r.sales).map((x) => ({
       id: x.id,
       cells: [
         dateLabel(x.date),
-        s.outlets.find((o) => o.id === x.outletId)?.name,
-        ref(s, x.productId),
-        `${x.qty} ${s.products.find((p) => p.id === x.productId)?.unit ?? ""}`,
+        x.outlet,
+        x.productName,
+        `${x.qty} ${x.unit}`,
+        money(x.price),
         money(x.amount),
-        x.uncosted ? "—" : money(x.cost),
-        <StatusBadge key="s" tone={x.estimated ? "warning" : "success"}>
-          {x.uncosted
-            ? "Biaya tidak dirinci"
-            : x.estimated
-              ? "Estimasi biaya"
-              : "Terverifikasi"}
-        </StatusBadge>,
         source(x.source),
       ],
-      search: ref(s, x.productId),
+      search: x.search,
     }));
   } else if (view === "cash") {
     headers = [
@@ -1672,6 +1664,18 @@ function Reports({
           extra={
             <>
               <input type="hidden" name="view" value={view} />
+              {view === "recurring" && (
+                <select
+                  name="section"
+                  aria-label="Isi laporan tanggungan"
+                  defaultValue={
+                    query.section === "schedule" ? "schedule" : "payments"
+                  }
+                >
+                  <option value="payments">Pembayaran tanggungan</option>
+                  <option value="schedule">Jadwal tanggungan</option>
+                </select>
+              )}
               {["profit", "sales", "returns", "receivables"].includes(view) && (
                 <select
                   name="outlet"
@@ -1728,7 +1732,27 @@ function Reports({
           Ekspor CSV
         </a>
       </div>
-      {["profit", "sales"].includes(view) && (
+      {view === "sales" && (
+        <>
+          <div className="summary-grid">
+            <Summary label="Omzet penjualan" value={rupiah(r.revenue)} />
+            <Summary
+              label="Penjualan tercatat"
+              value={`${r.sales.length} catatan`}
+            />
+            <Summary
+              label="Sisa piutang penjualan"
+              value={rupiah(sum(r.sales.map((x) => saleDue(s, x.id))))}
+            />
+          </div>
+          <p className="inline-note">
+            Omzet memakai jumlah terjual dan harga setoran yang tersimpan pada
+            pengiriman atau penjualan. Harga jual lapak ke pelanggan tidak perlu
+            dicatat. Piutang menunjukkan sisa saat ini.
+          </p>
+        </>
+      )}
+      {view === "profit" && (
         <>
           <div className="summary-grid">
             <Summary label="Omzet terverifikasi" value={rupiah(r.revenue)} />
@@ -1738,7 +1762,7 @@ function Reports({
                   ? "Belanja bahan"
                   : r.hasUncosted
                     ? "Pemakaian bahan"
-                    : "HPP terjual"
+                    : "Biaya produksi terjual"
               }
               value={
                 r.hasUncosted
@@ -1759,7 +1783,7 @@ function Reports({
                     ? "Laba"
                     : "Arus kas bersih"
                   : r.scoped
-                    ? "Kontribusi setelah HPP & kerusakan"
+                    ? "Setelah biaya & kerusakan"
                     : `Laba internal ${r.provisional ? "provisional" : "periode"}`
               }
               value={
@@ -1799,13 +1823,17 @@ function Reports({
           menjadi posisi historis.
         </p>
       )}
-      <DataTable
-        title={tabs.find(([v]) => v === view)?.[1] ?? "Laporan"}
-        path="/reports"
-        query={query}
-        columns={headers}
-        rows={rows}
-      />
+      {view === "recurring" ? (
+        <RecurringReport state={s} filter={f} query={query} />
+      ) : (
+        <DataTable
+          title={tabs.find(([v]) => v === view)?.[1] ?? "Laporan"}
+          path="/reports"
+          query={query}
+          columns={headers}
+          rows={rows}
+        />
+      )}
     </>
   );
 }
@@ -2379,8 +2407,8 @@ function RecordDetail({
             "Tanggal penjualan",
             "Produk",
             "Jumlah",
+            "Harga setoran / unit",
             "Omzet",
-            "HPP",
             "Sisa piutang",
             "Sumber",
           ]}
@@ -2391,8 +2419,8 @@ function RecordDetail({
               dateLabel(x.date),
               ref(s, x.productId),
               x.qty,
+              money(x.price),
               money(x.amount),
-              x.uncosted ? "—" : money(x.cost),
               money(saleDue(s, x.id)),
               source(x.source),
             ],

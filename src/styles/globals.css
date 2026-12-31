@@ -1531,6 +1531,47 @@ th:has(.money) {
   border-bottom: 1px solid var(--border);
   padding-bottom: 10px;
 }
+.recurring-report-mobile {
+  padding: 16px;
+}
+.report-mobile-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+}
+.report-mobile-heading > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.report-mobile-heading > :last-child {
+  flex-shrink: 0;
+}
+.recurring-report-mobile p {
+  margin: 8px 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.recurring-report-mobile dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 16px;
+  font-size: 12px;
+}
+.recurring-report-mobile dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.recurring-report-mobile dt {
+  color: var(--muted-foreground);
+}
+.recurring-report-mobile dd {
+  margin: 0;
+  font-weight: 600;
+}
 .alert,
 .info-banner {
   display: flex;

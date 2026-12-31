@@ -6,7 +6,10 @@ import {
   parseFilter,
   report,
   toCsv,
+  privateReport,
 } from "@/features/reporting/service";
+import { recurringReportCsv } from "@/features/reporting/recurring-report";
+import { salesReportCsv } from "@/features/reporting/sales-report";
 import { today, addDays } from "@/lib/formatting";
 import {
   dailyBook,
@@ -25,7 +28,7 @@ export async function GET(request: Request) {
       query = Object.fromEntries(url.searchParams),
       view = query.view ?? "profit",
       f = applicableFilter(view, parseFilter(query, today()));
-    if (actor.role !== "owner" && ["debts", "savings"].includes(view))
+    if (actor.role !== "owner" && privateReport(view))
       return NextResponse.json(
         { error: "Akses khusus pemilik." },
         { status: 403 },
@@ -51,28 +54,14 @@ export async function GET(request: Request) {
     let headers: string[] = [],
       rows: unknown[][] = [];
     if (["profit", "sales"].includes(view)) {
-      headers = [
-        "tanggal_penjualan",
-        "lapak",
-        "produk",
-        "qty",
-        "satuan",
-        "omzet_rp",
-        "hpp_rp",
-        "status_biaya",
-        "sumber_id",
-      ];
-      rows = r.sales.map((x) => [
-        x.date,
-        s.outlets.find((o) => o.id === x.outletId)?.name,
-        s.products.find((p) => p.id === x.productId)?.name,
-        x.qty,
-        s.products.find((p) => p.id === x.productId)?.unit,
-        x.amount,
-        x.uncosted ? "" : x.cost,
-        x.uncosted ? "tidak_dirinci" : x.estimated ? "estimasi" : "aktual",
-        x.source,
-      ]);
+      ({ headers, rows } = salesReportCsv(s, r.sales));
+    } else if (view === "recurring") {
+      ({ headers, rows } = recurringReportCsv(
+        s,
+        f,
+        query.section ?? "payments",
+        query.q,
+      ));
     } else if (view === "cash") {
       headers = [
         "tanggal_kas",
@@ -186,7 +175,7 @@ export async function GET(request: Request) {
         { error: "Jenis laporan tidak tersedia." },
         { status: 422 },
       );
-    if (query.q) {
+    if (query.q && view !== "recurring") {
       const q = query.q.toLowerCase();
       rows = rows.filter((row) =>
         exportSearchText(view, row).toLocaleLowerCase("id").includes(q),
@@ -195,7 +184,7 @@ export async function GET(request: Request) {
     return new Response(toCsv(headers, rows), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="azza-${view}-${f.from}-${f.to}.csv"`,
+        "Content-Disposition": `attachment; filename="azza-${view}${view === "recurring" ? (query.section === "schedule" ? "-jadwal" : "-pembayaran") : ""}-${f.from}-${f.to}.csv"`,
         "Cache-Control": "private, no-store",
       },
     });

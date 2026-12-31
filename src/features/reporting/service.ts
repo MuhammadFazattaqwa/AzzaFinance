@@ -8,6 +8,8 @@ export type ReportFilter = {
   accountId?: string;
   productId?: string;
 };
+export const privateReport = (view: string) =>
+  ["debts", "savings", "recurring"].includes(view);
 export function applicableFilter(view: string, f: ReportFilter): ReportFilter {
   return {
     from: f.from,
