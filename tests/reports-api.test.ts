@@ -8,8 +8,49 @@ vi.mock("@/lib/server/context", () => ({
 import { getActor, readState } from "@/lib/server/context";
 import { GET } from "@/app/api/reports/route";
 import { reportFixture } from "./helpers/reporting";
+import { businessDayFixture } from "./helpers/business-day";
 beforeEach(() => vi.clearAllMocks());
 describe("ekspor laporan dari API", () => {
+  it("laporan harian menghubungkan pembayaran terlambat ke tanggal kiriman dan menjaga ekspor tanggal kas", async () => {
+    const f = businessDayFixture();
+    f.buy();
+    f.reconcile(f.ship());
+    f.receive(220000);
+    vi.mocked(getActor).mockResolvedValue(f.actor);
+    vi.mocked(readState).mockResolvedValue(f.state);
+    const response = await GET(
+      new Request(
+        `https://azza.test/api/reports?view=daily&section=receipts&from=${f.day}&to=${f.day}&q=tri`,
+      ),
+    );
+    expect(response.status).toBe(200);
+    const csv = await response.text();
+    expect(csv).toContain(`"${f.day}","${f.late}","MBAK TRI","220000"`);
+    const actual = await GET(
+      new Request(
+        `https://azza.test/api/reports?view=daily&section=cash&from=${f.late}&to=${f.late}`,
+      ),
+    );
+    expect(await actual.text()).toContain(
+      `"${f.late}","0","0","0","220000","0"`,
+    );
+  });
+  it("pemilik memakai laporan harian baru secara default dan operator tidak dapat membuka ekspornya", async () => {
+    const f = businessDayFixture();
+    f.buy();
+    f.reconcile(f.ship());
+    vi.mocked(getActor).mockResolvedValue(f.actor);
+    vi.mocked(readState).mockResolvedValue(f.state);
+    const url = `https://azza.test/api/reports?from=${f.day}&to=${f.day}`;
+    const response = await GET(new Request(url));
+    expect(await response.text()).toContain('"laba_harian_rp"');
+    const legacy = await GET(new Request(`${url}&view=profit`));
+    expect(await legacy.text()).toContain('"laba_harian_rp"');
+    vi.clearAllMocks();
+    vi.mocked(getActor).mockResolvedValue({ ...f.actor, role: "operator" });
+    expect((await GET(new Request(`${url}&view=daily`))).status).toBe(403);
+    expect(readState).not.toHaveBeenCalled();
+  });
   it("memerlukan autentikasi dan menolak operator sebelum membaca tanggungan", async () => {
     vi.mocked(getActor).mockResolvedValue(null);
     expect(

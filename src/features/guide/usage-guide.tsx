@@ -389,9 +389,10 @@ export function UsageGuide({ role }: { role: Role }) {
                 <li>
                   Periksa kas/rekening di{" "}
                   <Link href="/finance/transactions">Transaksi</Link> dan hasil
-                  usaha di <Link href="/reports">Laporan</Link>. Untuk produksi
-                  berdasarkan jumlah, gunakan omzet dan arus kas aktual. Laba
-                  per produk tidak dihitung karena biaya tidak dirinci.
+                  usaha di <Link href="/reports">Laporan</Link>. Pemilik dapat
+                  membuka Harian: omzet mengikuti kiriman asal, sedangkan laba
+                  adalah omzet dikurangi belanja bahan hari sebelumnya dan biaya
+                  operasional hari kiriman. Cicilan ditampilkan terpisah.
                 </li>
               </ol>
               <p className="guide-note">
@@ -434,6 +435,27 @@ export function UsageGuide({ role }: { role: Role }) {
               diterima. Ketiganya dicatat pada tahap dan tanggal masing-masing.
             </p>
           </details>
+          {owner && (
+            <details>
+              <summary>Bagaimana jika setoran diterima terlambat?</summary>
+              <p>
+                Setoran kiriman tanggal 5 yang diterima tanggal 10 tetap
+                menambah setoran untuk kiriman tanggal 5. Kas masuk tetap pada
+                tanggal 10. Buka{" "}
+                <Link href="/reports?view=daily&section=receipts">
+                  Laporan → Harian → Setoran per pengiriman
+                </Link>{" "}
+                untuk memeriksa kedua tanggal. Uang yang belum terhubung ke
+                tagihan tidak dipasangkan ke tanggal kiriman secara sembarang.
+              </p>
+              <p>
+                Belanja bahan tanggal 4 menjadi biaya untuk kiriman tanggal 5.
+                Jika bahan sebelumnya hanya tercatat sebagai stok awal, laba
+                ditandai Belum lengkap sampai tersedia catatan biaya yang benar;
+                tidak dianggap modal Rp0.
+              </p>
+            </details>
+          )}
           <details>
             <summary>Untuk apa Alokasikan setoran?</summary>
             <p>

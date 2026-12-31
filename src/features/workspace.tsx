@@ -40,9 +40,11 @@ import {
   report,
   type ReportFilter,
   privateReport,
+  reportView,
 } from "./reporting/service";
 import { RecurringReport } from "./reporting/recurring-report-page";
 import { salesReportRows } from "./reporting/sales-report";
+import { BusinessDayPage } from "./reporting/business-day-page";
 import { DailyBook } from "./reporting/daily-book";
 import { bookFilterSchema } from "./reporting/daily-book-service";
 import { EstimateEditor } from "./production/estimate-editor";
@@ -1454,11 +1456,11 @@ function Reports({
   query: Record<string, string | undefined>;
   role: Role;
 }) {
-  const view = query.view ?? "profit",
+  const view = reportView(query.view, role),
     f = applicableFilter(view, rawFilter),
     r = report(s, f);
   const tabs = [
-    ["profit", "Laba & rugi"],
+    role === "owner" ? ["daily", "Harian"] : ["profit", "Laba & rugi"],
     ["cash", "Arus kas"],
     ["sales", "Penjualan"],
     ["production", "Produksi"],
@@ -1664,6 +1666,22 @@ function Reports({
           extra={
             <>
               <input type="hidden" name="view" value={view} />
+              {view === "daily" && (
+                <select
+                  name="section"
+                  aria-label="Isi laporan harian"
+                  key={query.section ?? "summary"}
+                  defaultValue={
+                    ["cash", "receipts"].includes(query.section ?? "")
+                      ? query.section
+                      : "summary"
+                  }
+                >
+                  <option value="summary">Omzet & laba harian</option>
+                  <option value="receipts">Setoran per pengiriman</option>
+                  <option value="cash">Pengeluaran harian</option>
+                </select>
+              )}
               {view === "recurring" && (
                 <select
                   name="section"
@@ -1823,7 +1841,9 @@ function Reports({
           menjadi posisi historis.
         </p>
       )}
-      {view === "recurring" ? (
+      {view === "daily" ? (
+        <BusinessDayPage state={s} filter={f} query={query} />
+      ) : view === "recurring" ? (
         <RecurringReport state={s} filter={f} query={query} />
       ) : (
         <DataTable

@@ -7,9 +7,11 @@ import {
   report,
   toCsv,
   privateReport,
+  reportView,
 } from "@/features/reporting/service";
 import { recurringReportCsv } from "@/features/reporting/recurring-report";
 import { salesReportCsv } from "@/features/reporting/sales-report";
+import { businessDayCsv } from "@/features/reporting/business-day-report";
 import { today, addDays } from "@/lib/formatting";
 import {
   dailyBook,
@@ -26,7 +28,7 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url),
       query = Object.fromEntries(url.searchParams),
-      view = query.view ?? "profit",
+      view = reportView(query.view, actor.role),
       f = applicableFilter(view, parseFilter(query, today()));
     if (actor.role !== "owner" && privateReport(view))
       return NextResponse.json(
@@ -53,7 +55,14 @@ export async function GET(request: Request) {
     }
     let headers: string[] = [],
       rows: unknown[][] = [];
-    if (["profit", "sales"].includes(view)) {
+    if (view === "daily") {
+      ({ headers, rows } = businessDayCsv(
+        s,
+        f,
+        query.section ?? "summary",
+        query.q,
+      ));
+    } else if (["profit", "sales"].includes(view)) {
       ({ headers, rows } = salesReportCsv(s, r.sales));
     } else if (view === "recurring") {
       ({ headers, rows } = recurringReportCsv(
@@ -175,16 +184,22 @@ export async function GET(request: Request) {
         { error: "Jenis laporan tidak tersedia." },
         { status: 422 },
       );
-    if (query.q && view !== "recurring") {
+    if (query.q && !["recurring", "daily"].includes(view)) {
       const q = query.q.toLowerCase();
       rows = rows.filter((row) =>
         exportSearchText(view, row).toLocaleLowerCase("id").includes(q),
       );
     }
+    const exportName =
+      view === "daily"
+        ? `harian-${query.section === "receipts" ? "setoran" : query.section === "cash" ? "pengeluaran" : "ringkasan"}`
+        : view === "recurring"
+          ? `recurring-${query.section === "schedule" ? "jadwal" : "pembayaran"}`
+          : view;
     return new Response(toCsv(headers, rows), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="azza-${view}${view === "recurring" ? (query.section === "schedule" ? "-jadwal" : "-pembayaran") : ""}-${f.from}-${f.to}.csv"`,
+        "Content-Disposition": `attachment; filename="azza-${exportName}-${f.from}-${f.to}.csv"`,
         "Cache-Control": "private, no-store",
       },
     });

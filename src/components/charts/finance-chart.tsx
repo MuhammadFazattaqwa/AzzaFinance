@@ -15,7 +15,7 @@ import { rupiah } from "@/lib/formatting";
 type Point = {
   date: string;
   omzet: number;
-  laba: number;
+  laba: number | null;
   masuk: number;
   keluar: number;
 };
@@ -25,12 +25,16 @@ export function FinanceChart({
   profit,
   provisional,
   profitKnown = true,
+  businessDays = false,
+  reportHref,
 }: {
   data: Point[];
   revenue: number;
   profit: number;
   provisional: boolean;
   profitKnown?: boolean;
+  businessDays?: boolean;
+  reportHref?: string;
 }) {
   const [tab, setTab] = useState("sales");
   return (
@@ -39,14 +43,18 @@ export function FinanceChart({
         <div>
           <h2>
             {tab === "sales"
-              ? profitKnown
-                ? "Omzet & laba"
-                : "Omzet penjualan"
+              ? businessDays
+                ? "Omzet & laba harian"
+                : profitKnown
+                  ? "Omzet & laba"
+                  : "Omzet penjualan"
               : "Arus kas"}
           </h2>
           <span className="subtle">
             {tab === "sales"
-              ? "Berdasarkan tanggal penjualan"
+              ? businessDays
+                ? "Kiriman hari ini − belanja bahan kemarin − biaya operasional hari ini"
+                : "Berdasarkan tanggal penjualan"
               : "Berdasarkan tanggal uang diterima / dibayar"}
           </span>
         </div>
@@ -73,24 +81,24 @@ export function FinanceChart({
             )}
           </strong>
         </div>
-        <div>
-          <small>
-            {tab === "sales" && !profitKnown
-              ? "Biaya per produk"
-              : tab === "sales"
-                ? `Laba ${provisional ? "provisional" : "internal"}`
+        {(tab !== "sales" || profitKnown || businessDays) && (
+          <div>
+            <small>
+              {tab === "sales"
+                ? `Laba ${provisional ? "sementara" : "harian"}`
                 : "Uang keluar eksternal"}
-          </small>
-          <strong>
-            {tab === "sales" && !profitKnown
-              ? "Tidak dirinci"
-              : rupiah(
-                  tab === "sales"
-                    ? profit
-                    : data.reduce((n, p) => n + p.keluar, 0),
-                )}
-          </strong>
-        </div>
+            </small>
+            <strong>
+              {tab === "sales" && !profitKnown
+                ? "Belum lengkap"
+                : rupiah(
+                    tab === "sales"
+                      ? profit
+                      : data.reduce((n, p) => n + p.keluar, 0),
+                  )}
+            </strong>
+          </div>
+        )}
       </div>
       {data.length ? (
         <div
@@ -146,11 +154,11 @@ export function FinanceChart({
                 maxBarSize={34}
               />
               {tab === "sales" ? (
-                profitKnown ? (
+                profitKnown || businessDays ? (
                   <Line
                     isAnimationActive={false}
                     dataKey="laba"
-                    name="Laba internal"
+                    name={businessDays ? "Laba harian" : "Laba internal"}
                     type="linear"
                     stroke="var(--chart-secondary)"
                     strokeWidth={2.5}
@@ -180,13 +188,23 @@ export function FinanceChart({
           <i className="legend lime" />
           {tab === "sales" ? "Omzet aktual" : "Kas masuk"}
         </span>
-        {(tab !== "sales" || profitKnown) && (
+        {(tab !== "sales" || profitKnown || businessDays) && (
           <span>
             <i className={`legend ${tab === "sales" ? "blue" : "slate"}`} />
-            {tab === "sales" ? "Laba internal" : "Kas keluar"}
+            {tab === "sales"
+              ? businessDays
+                ? "Laba harian"
+                : "Laba internal"
+              : "Kas keluar"}
           </span>
         )}
-        <Link href="/reports">Lihat laporan →</Link>
+        <Link
+          href={
+            reportHref ?? (businessDays ? "/reports?view=daily" : "/reports")
+          }
+        >
+          Lihat laporan →
+        </Link>
       </div>
     </section>
   );

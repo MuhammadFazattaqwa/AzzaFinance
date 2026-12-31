@@ -27,6 +27,7 @@ import {
 } from "@/lib/domain/finance";
 import { rupiah, dateLabel, today } from "@/lib/formatting";
 import { report, type ReportFilter } from "./service";
+import { businessDayReport } from "./business-day-report";
 import { MetricCard } from "@/components/data/metric-card";
 import { PageHeader } from "@/components/data/page-header";
 import { DataTable } from "@/components/data/data-table";
@@ -48,6 +49,7 @@ export function DateFilter({
         <span>Mulai</span>
         <input
           aria-label="Tanggal mulai"
+          key={filter.from}
           type="date"
           name="from"
           defaultValue={filter.from}
@@ -59,6 +61,7 @@ export function DateFilter({
         <span>Sampai</span>
         <input
           aria-label="Tanggal akhir"
+          key={filter.to}
           type="date"
           name="to"
           defaultValue={filter.to}
@@ -84,6 +87,7 @@ export function Dashboard({
   actualCash: number;
 }) {
   const r = report(s, filter),
+    daily = role === "owner" ? businessDayReport(s, filter) : undefined,
     p = priority(s, today()),
     pending = s.deliveries.filter((d) =>
       d.lines.some((l) => remainingQty(l) > 0),
@@ -123,17 +127,41 @@ export function Dashboard({
           tone="metric-featured"
         />
         <MetricCard
-          label={r.hasUncosted ? "Arus kas bersih" : "Laba periode"}
-          value={rupiah(r.hasUncosted ? r.cashSurplus : r.profit)}
+          label={
+            daily
+              ? daily.provisional
+                ? "Laba harian sementara"
+                : "Laba harian"
+              : r.hasUncosted
+                ? "Arus kas bersih"
+                : "Laba periode"
+          }
+          value={
+            daily
+              ? daily.profit === null
+                ? "Belum lengkap"
+                : rupiah(daily.profit)
+              : rupiah(r.hasUncosted ? r.cashSurplus : r.profit)
+          }
           caption={
-            r.hasUncosted
-              ? "Uang masuk dikurangi uang keluar"
-              : r.provisional
-                ? `Provisional · ${r.pending.length} kiriman terbuka${r.unclassifiedPayments.length ? ` · ${r.unclassifiedPayments.length} pembayaran perlu klasifikasi` : ""}`
-                : "Laba internal periode terpilih"
+            daily
+              ? daily.missingMaterialDays > 0
+                ? `${daily.missingMaterialDays} hari belum memiliki catatan belanja bahan sebelumnya`
+                : "Omzet kiriman − bahan kemarin − operasional hari kiriman"
+              : r.hasUncosted
+                ? "Uang masuk dikurangi uang keluar"
+                : r.provisional
+                  ? `Provisional · ${r.pending.length} kiriman terbuka${r.unclassifiedPayments.length ? ` · ${r.unclassifiedPayments.length} pembayaran perlu klasifikasi` : ""}`
+                  : "Laba internal periode terpilih"
           }
           icon={<TrendingUp size={19} />}
-          href={r.hasUncosted ? "/reports?view=cash" : "/reports"}
+          href={
+            daily
+              ? `/reports?view=daily&from=${filter.from}&to=${filter.to}`
+              : r.hasUncosted
+                ? "/reports?view=cash"
+                : "/reports"
+          }
         />
         <MetricCard
           label="Tabungan"
@@ -162,11 +190,17 @@ export function Dashboard({
       </div>
       <div className="dashboard-main">
         <FinanceChart
-          data={r.chart}
-          revenue={r.revenue}
-          profit={r.profit}
-          provisional={r.provisional}
-          profitKnown={!r.hasUncosted}
+          data={daily?.chart ?? r.chart}
+          revenue={daily?.revenue ?? r.revenue}
+          profit={daily ? (daily.profit ?? 0) : r.profit}
+          provisional={daily?.provisional ?? r.provisional}
+          profitKnown={daily?.profitKnown ?? !r.hasUncosted}
+          businessDays={Boolean(daily)}
+          reportHref={
+            daily
+              ? `/reports?view=daily&from=${filter.from}&to=${filter.to}`
+              : `/reports?view=sales&from=${filter.from}&to=${filter.to}`
+          }
         />
         <section className="panel task-panel">
           <div className="panel-header">
@@ -284,7 +318,7 @@ export function Dashboard({
           "Lapak / toko",
           "Pengiriman",
           "Omzet periode",
-          "Setoran periode",
+          daily ? "Setoran untuk kiriman" : "Setoran periode",
           "Piutang saat ini",
           "Status",
           "Tindakan",
@@ -298,18 +332,27 @@ export function Dashboard({
             const ds = s.deliveries.filter((d) => d.outletId === o.id),
               open = ds.filter((d) => deliveryStatus(d) !== "Selesai"),
               sold = sum(
-                r.sales.filter((x) => x.outletId === o.id).map((x) => x.amount),
+                (daily ? daily.days.flatMap((d) => d.sales) : r.sales)
+                  .filter((x) => x.outletId === o.id)
+                  .map((x) => x.amount),
               ),
-              received = sum(
-                s.receipts
-                  .filter(
-                    (x) =>
-                      x.outletId === o.id &&
-                      x.date >= filter.from &&
-                      x.date <= filter.to,
+              received = daily
+                ? sum(
+                    daily.days
+                      .flatMap((d) => d.payments)
+                      .filter((p) => p.outletId === o.id)
+                      .map((p) => p.amount),
                   )
-                  .map((x) => receiptNet(s, x.id)),
-              );
+                : sum(
+                    s.receipts
+                      .filter(
+                        (x) =>
+                          x.outletId === o.id &&
+                          x.date >= filter.from &&
+                          x.date <= filter.to,
+                      )
+                      .map((x) => receiptNet(s, x.id)),
+                  );
             return {
               id: o.id,
               cells: [
@@ -410,9 +453,13 @@ export function Dashboard({
       <div className="report-footnote">
         <CircleAlert size={14} />
         <span>
-          {r.provisional
-            ? "Laba provisional: pengiriman terbuka, biaya estimasi, atau klasifikasi pembayaran tanggungan masih memerlukan verifikasi."
-            : "Laba internal berdasarkan transaksi terverifikasi; perlu validasi pemilik sebelum menjadi laporan resmi."}{" "}
+          {daily
+            ? daily.provisional
+              ? "Laba harian sementara: pengiriman belum lengkap, bahan belum tercatat, atau pembayaran lain belum termasuk biaya operasional."
+              : "Laba harian mengikuti omzet kiriman, belanja bahan hari sebelumnya, dan biaya operasional tercatat. Pembayaran utang terpisah."
+            : r.provisional
+              ? "Laba provisional: pengiriman terbuka, biaya estimasi, atau klasifikasi pembayaran tanggungan masih memerlukan verifikasi."
+              : "Laba internal berdasarkan transaksi terverifikasi; perlu validasi pemilik sebelum menjadi laporan resmi."}{" "}
           Saldo kas menunjukkan posisi saat ini.
         </span>
       </div>

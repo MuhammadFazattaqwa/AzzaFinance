@@ -1,4 +1,4 @@
-import type { State } from "@/lib/domain/types";
+import type { State, Role } from "@/lib/domain/types";
 import { sum, remainingQty, saleDue, cashFlow } from "@/lib/domain/finance";
 import { addDays } from "@/lib/formatting";
 export type ReportFilter = {
@@ -9,7 +9,15 @@ export type ReportFilter = {
   productId?: string;
 };
 export const privateReport = (view: string) =>
-  ["debts", "savings", "recurring"].includes(view);
+  ["debts", "savings", "recurring", "daily"].includes(view);
+export const reportView = (view: string | undefined, role: Role) =>
+  !view
+    ? role === "owner"
+      ? "daily"
+      : "sales"
+    : view === "profit" && role === "owner"
+      ? "daily"
+      : view;
 export function applicableFilter(view: string, f: ReportFilter): ReportFilter {
   return {
     from: f.from,
