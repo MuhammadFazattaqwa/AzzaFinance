@@ -25,7 +25,7 @@ test.beforeAll(() => {
 });
 async function mount(
   page: Page,
-  mode: "empty" | "stock" | "expired" | "legacy",
+  mode: "empty" | "stock" | "expired" | "legacy" | "draft",
 ) {
   const actor: Actor = {
     id: randomUUID(),
@@ -95,7 +95,15 @@ async function mount(
   await page.evaluate((fixture) => Object.assign(window, fixture), {
     deliveryFixture: state,
     deliveryKind: mode === "legacy" ? "product" : "delivery",
-    deliveryInitial: mode === "legacy" ? state.products[0] : {},
+    deliveryInitial:
+      mode === "legacy"
+        ? state.products[0]
+        : mode === "draft"
+          ? {
+              draftId: randomUUID(),
+              lines: [{ lotId: state.lots[0].id, qty: 3, price: "" }],
+            }
+          : {},
   });
   await page.addScriptTag({ content: editorScript });
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -116,7 +124,7 @@ test("empty product stock explains setup instead of showing an empty product sel
   await expect(
     page.getByRole("link", { name: "Buka produksi" }),
   ).toHaveAttribute("href", "/production");
-  await expect(page.getByLabel("Produk & lot", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Produk", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Cek ulang" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Simpan draf" })).toHaveCount(
     0,
@@ -135,13 +143,27 @@ test("empty product stock explains setup instead of showing an empty product sel
   expect(fixture.state.lots).toEqual([]);
   expect(fixture.state.ledger).toEqual([]);
 });
+test("a partial legacy draft keeps a blank price when stock selection is grouped by product", async ({
+  page,
+}) => {
+  const f = await mount(page, "draft");
+  await expect(page.getByLabel("Produk", { exact: true })).toHaveValue(
+    f.state.products[0].id,
+  );
+  await expect(
+    page.getByLabel("Jumlah unit jual", { exact: true }),
+  ).toHaveValue("3");
+  await expect(
+    page.getByLabel("Harga setoran per unit (Rp)", { exact: true }),
+  ).toHaveValue("");
+});
 test("recorded stock can be selected and shipped with the outlet price", async ({
   page,
 }) => {
   const fixture = await mount(page, "stock");
   await page
-    .getByLabel("Produk & lot", { exact: true })
-    .selectOption(fixture.state.lots[0].id);
+    .getByLabel("Produk", { exact: true })
+    .selectOption(fixture.state.lots[0].productId);
   await expect(page.getByLabel("Harga setoran per unit (Rp)")).toHaveValue(
     "2100",
   );
@@ -179,14 +201,14 @@ test("a 12-versus-10 shortage is explained inline and corrected delivery saves",
 }) => {
   const fixture = await mount(page, "stock");
   await page
-    .getByLabel("Produk & lot", { exact: true })
-    .selectOption(fixture.state.lots[0].id);
+    .getByLabel("Produk", { exact: true })
+    .selectOption(fixture.state.lots[0].productId);
   await page.getByLabel("Jumlah unit jual", { exact: true }).fill("12");
   await expect(
     page.getByLabel("Jumlah unit jual", { exact: true }),
   ).toHaveAttribute("aria-invalid", "true");
   await expect(
-    page.getByText(/total diminta 12 Biji, stok siap 10 Biji/),
+    page.getByText(/diminta 12 Biji, stok siap 10 Biji/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Cek ulang", exact: true }).click();
   await expect(page.getByRole("alert")).toBeFocused();
@@ -205,21 +227,18 @@ test("a 12-versus-10 shortage is explained inline and corrected delivery saves",
   expect(fixture.state.deliveries).toHaveLength(1);
 });
 
-test("repeated lot rows show combined demand before saving", async ({
+test("repeated product rows show combined demand before saving", async ({
   page,
 }) => {
   const fixture = await mount(page, "stock"),
-    lot = fixture.state.lots[0].id;
-  await page.getByLabel("Produk & lot", { exact: true }).selectOption(lot);
+    lot = fixture.state.lots[0].productId;
+  await page.getByLabel("Produk", { exact: true }).selectOption(lot);
   await page.getByLabel("Jumlah unit jual", { exact: true }).fill("6");
   await page.getByRole("button", { name: "Tambah baris", exact: true }).click();
-  await page
-    .getByLabel("Produk & lot", { exact: true })
-    .nth(1)
-    .selectOption(lot);
+  await page.getByLabel("Produk", { exact: true }).nth(1).selectOption(lot);
   await page.getByLabel("Jumlah unit jual", { exact: true }).nth(1).fill("5");
   await expect(
-    page.getByText(/total diminta 11 Biji, stok siap 10 Biji/),
+    page.getByText(/diminta 11 Biji, stok siap 10 Biji/),
   ).toHaveCount(2);
   await page.getByLabel("Jumlah unit jual", { exact: true }).nth(1).fill("4");
   await page.getByRole("button", { name: "Cek ulang", exact: true }).click();
@@ -235,16 +254,13 @@ test("a server stock change displays its error even when scrolled to the bottom"
 }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   const fixture = await mount(page, "stock"),
-    lot = fixture.state.lots[0].id;
+    lot = fixture.state.lots[0].productId;
   for (let i = 0; i < 4; i++) {
     if (i > 0)
       await page
         .getByRole("button", { name: "Tambah baris", exact: true })
         .click();
-    await page
-      .getByLabel("Produk & lot", { exact: true })
-      .nth(i)
-      .selectOption(lot);
+    await page.getByLabel("Produk", { exact: true }).nth(i).selectOption(lot);
     await page
       .getByLabel("Jumlah unit jual", { exact: true })
       .nth(i)
@@ -254,7 +270,7 @@ test("a server stock change displays its error even when scrolled to the bottom"
   fixture.post({
     type: "delivery",
     outletId: fixture.state.outlets[0].id,
-    lines: [{ lotId: lot, qty: 3, price: 2200 }],
+    lines: [{ lotId: fixture.state.lots[0].id, qty: 3, price: 2200 }],
     note: "Pengiriman lain",
   });
   await page.locator(".dialog-body").evaluate((node) => {

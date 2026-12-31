@@ -4,6 +4,7 @@ import { assert } from "@/lib/domain/errors";
 import { paidFor, dueOn } from "./schedule";
 import { ensureDebtLink, postLinkedDebt } from "./debt-link";
 import { skippedOnHoliday } from "@/features/holidays/service";
+import { isActualBelanja } from "./actual-belanja";
 type Input = {
   ruleId: string;
   chargeDate: string;
@@ -96,8 +97,15 @@ export function postRecurringPayment(
     ),
     method: rule.method,
   };
+  const exceeds =
+    input.amount > charge.amount - paidFor(s, rule.id, input.chargeDate);
+  if (exceeds && isActualBelanja(rule))
+    assert(
+      s.actualBelanjaPayments,
+      "Jalankan migrasi 10 untuk membayar BELANJA sesuai nominal aktual di atas anggaran.",
+    );
   assert(
-    input.amount <= charge.amount - paidFor(s, rule.id, input.chargeDate),
+    !exceeds || isActualBelanja(rule),
     "Pembayaran/potongan melebihi sisa tanggungan tanggal ini.",
   );
   if (!existing) s.recurringCharges.push(charge);

@@ -39,6 +39,7 @@ import { countMaterialUse } from "@/features/materials/replenishment";
 import { canCorrectProductUnit } from "./product-units";
 import { readyStockIssues } from "./ready-stock";
 import { takeReadyStock, assertReturnStock } from "./product-stock";
+import { allocateProductStock } from "./product-selection";
 import { validateProductionTargets } from "@/features/production/targets";
 import { correctDelivery } from "@/features/distribution/posting";
 import { postOrder, cancelOrder } from "@/features/orders/posting";
@@ -46,6 +47,7 @@ import { validateOrderFulfillment } from "@/features/orders/service";
 import { postHoliday, cancelHoliday } from "@/features/holidays/posting";
 import { skippedOnHoliday } from "@/features/holidays/service";
 import { nextDayReturnDate } from "@/features/settlements/return-policy";
+import { legacyReturnRecovery } from "@/features/settlements/legacy-returns";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
   settlementCash,
@@ -273,6 +275,15 @@ export function execute(
   )
     checkDate(s, c.date);
   const reason = "reason" in c ? c.reason : "note" in c ? c.note : "";
+  if (c.type === "delivery" || c.type === "directSale") {
+    assert(
+      !(c.productLines && c.lines.length),
+      "Pilih produk gabungan atau rincian lot, jangan keduanya.",
+    );
+    if (c.productLines)
+      c.lines = allocateProductStock(s, c.productLines, c.date);
+    assert(c.lines.length > 0, "Pilih setidaknya satu produk.");
+  }
   switch (c.type) {
     case "deliveryCorrection":
       assert(
@@ -411,6 +422,11 @@ export function execute(
         assert(
           c.attendanceRequired && c.frequency === "daily",
           "Bayaran Emy tetap harian dan mengikuti kehadiran.",
+        );
+      if (old?.code === "owner-20261229-belanja")
+        assert(
+          c.method === "cash" && !c.attendanceRequired && !c.debtId,
+          "BELANJA memakai kas, tanpa kehadiran atau hubungan utang.",
         );
       if (old && old.effectiveFrom !== c.effectiveFrom) {
         assert(
@@ -887,6 +903,38 @@ export function execute(
       break;
     }
     case "openingStock": {
+      assert(
+        !(c.correctLotId && c.recoverReturnLotId),
+        "Pilih koreksi jumlah atau pemulihan retur.",
+      );
+      if (c.recoverReturnLotId) {
+        const detail = legacyReturnRecovery(s, c.recoverReturnLotId, c.date);
+        assert(detail.eligible && detail.lot, detail.reason);
+        const lot = detail.lot;
+        assert(
+          c.returnRecoveryStamp === detail.stamp,
+          "Stok berubah. Muat ulang sebelum memulihkan retur lama.",
+        );
+        assert(
+          c.productId === lot.productId &&
+            c.qty === lot.qty &&
+            c.value === lot.totalCost &&
+            c.estimated === lot.estimated &&
+            c.expiresOn === lot.expiresOn,
+          "Pemulihan retur tidak boleh mengubah jumlah, biaya, produk, atau batas produksi.",
+        );
+        lot.returnedStock ??= [];
+        for (const r of detail.records)
+          lot.returnedStock.push({
+            id: uid(),
+            source: r.source,
+            date: r.date,
+            expiresOn: r.date,
+            receivedQty: r.qty,
+            qty: r.qty,
+          });
+        break;
+      }
       if (c.correctLotId) {
         const detail = productionStockCorrection(s, c.correctLotId);
         assert(detail.eligible, detail.reason);
@@ -1832,6 +1880,18 @@ export function execute(
           },
         }
       : {}),
+    ...(c.type === "openingStock" && c.recoverReturnLotId
+      ? {
+          returnStockRecovery: {
+            lotId: c.recoverReturnLotId,
+            returns: legacyReturnRecovery(
+              previous,
+              c.recoverReturnLotId,
+              c.date,
+            ).records,
+          },
+        }
+      : {}),
     ...(productUnitCorrection ? { productUnitCorrection } : {}),
     ...(c.type === "purchase" && c.materialCounts
       ? {
@@ -1875,9 +1935,11 @@ export function execute(
     actorId: actor.id,
     role: actor.role,
     action:
-      c.type === "openingStock" && c.correctLotId
-        ? "correctProductionStock"
-        : c.type,
+      c.type === "openingStock" && c.recoverReturnLotId
+        ? "recoverLegacyReturns"
+        : c.type === "openingStock" && c.correctLotId
+          ? "correctProductionStock"
+          : c.type,
     source,
     reason: productUnitCorrection
       ? `Perbaikan nama satuan produk: ${productUnitCorrection.previousUnit} → ${productUnitCorrection.unit}. Jumlah stok dan transaksi tidak dikonversi.`
@@ -2051,7 +2113,7 @@ function recordMovements(before: State, s: State, c: Command, source: string) {
       0,
     );
   }
-  if (c.type === "openingStock" && !c.correctLotId)
+  if (c.type === "openingStock" && !c.correctLotId && !c.recoverReturnLotId)
     move(
       "product",
       c.productId,

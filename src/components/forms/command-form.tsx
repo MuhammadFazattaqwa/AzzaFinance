@@ -17,12 +17,17 @@ import { useActionMenuFocus } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
 import { nextDayReturnDate } from "@/features/settlements/return-policy";
+import { legacyReturnRecovery } from "@/features/settlements/legacy-returns";
 import { remainingQty, sum } from "@/lib/domain/finance";
 import { completeReport } from "@/features/settlements/complete-report";
 import { PaymentButton } from "@/features/recurring/payment-dialog";
 import { RuleButton } from "@/features/recurring/rule-dialog";
 import { openingMaterialCorrection } from "@/features/materials/opening-correction";
-import { readyStockIssues } from "@/lib/domain/ready-stock";
+import {
+  productSelectionIssues,
+  productReadyQty,
+  combineProductLines,
+} from "@/lib/domain/product-selection";
 import { stockForDeliveryEdit } from "@/features/distribution/correction";
 import { productionStockCorrection } from "@/features/production/stock-correction";
 import {
@@ -30,7 +35,7 @@ import {
   settlementCash,
 } from "@/features/settlements/outlet-deduction";
 import { receiptNet } from "@/lib/domain/finance";
-import { lotStock, productStock } from "@/lib/domain/product-stock";
+import { productStock } from "@/lib/domain/product-stock";
 import {
   productionTargets,
   validateProductionTargets,
@@ -414,6 +419,11 @@ export function formConfig(
         t("reason", "Alasan koreksi"),
       ],
     },
+    recoverLegacyReturns: {
+      title: "Pulihkan retur lama",
+      fields: [date, t("reason", "Keterangan pemulihan")],
+      hint: "Memulihkan rincian retur dari laporan lama yang sudah tercatat dan belum dikirim lagi. Jumlah barang, produksi, penjualan, dan setoran tetap.",
+    },
     reconcile: {
       title: "Rekonsiliasi & setoran",
       hint: "Isi hanya hasil yang sudah dipastikan. Sisa adalah barang yang masih berada di lapak setelah pencatatan ini.",
@@ -776,7 +786,33 @@ export function CommandEditor({
   const [lines, setLines] = useState<Line[]>(() => {
       const prepared = (initial.purchasePlan ??
         initial.inputs ??
+        initial.productLines ??
         initial.lines ?? [{}]) as Line[];
+      if (
+        ["delivery", "deliveryCorrection", "directSale"].includes(kind) &&
+        prepared.some((l) => l.lotId)
+      ) {
+        if (
+          prepared.some(
+            (l) =>
+              l.qty === "" ||
+              l.qty === undefined ||
+              l.price === "" ||
+              l.price === undefined,
+          )
+        )
+          return prepared.map(({ lotId, ...line }) => ({
+            ...line,
+            productId:
+              line.productId ??
+              s.lots.find((l) => l.id === lotId)?.productId ??
+              "",
+          }));
+        return combineProductLines(
+          s,
+          prepared as { lotId: string; qty: number; price: number }[],
+        );
+      }
       return kind === "purchase"
         ? prepareDailyPurchaseLines(s, prepared)
         : prepared;
@@ -923,8 +959,7 @@ export function CommandEditor({
       const outlet = s.outlets.find((o) => o.id === value);
       setLines((items) =>
         items.map((line) => {
-          const lot = s.lots.find((l) => l.id === line.lotId),
-            product = s.products.find((p) => p.id === lot?.productId);
+          const product = s.products.find((p) => p.id === line.productId);
           return product
             ? { ...line, price: outlet?.prices[product.id] ?? product.price }
             : line;
@@ -964,26 +999,31 @@ export function CommandEditor({
         : s,
     [kind, s, initial.deliveryId],
   );
-  const lotOptions = stockState.lots
-    .filter((l) => lotStock(l, String(values.date || today())).available > 0)
-    .map((l) => ({
-      value: l.id,
-      label: `${s.products.find((p) => p.id === l.productId)?.name} · lot ${l.id.slice(0, 6)} · ${lotStock(l, String(values.date || today())).available} ${s.products.find((p) => p.id === l.productId)?.unit} siap`,
+  const productOptions = stockState.products
+    .filter(
+      (p) =>
+        p.active &&
+        productReadyQty(stockState, p.id, String(values.date || today())) > 0,
+    )
+    .map((p) => ({
+      value: p.id,
+      label: `${p.name} · ${number(productReadyQty(stockState, p.id, String(values.date || today())))} ${p.unit} siap`,
     }));
   const needsStock = ["delivery", "deliveryCorrection", "directSale"].includes(
     kind,
   );
-  const stockUnavailable = needsStock && lotOptions.length === 0;
+  const stockUnavailable = needsStock && productOptions.length === 0;
   const materialsUnavailable = kind === "purchase" && s.materials.length === 0;
   const stockIssues = needsStock
-    ? readyStockIssues(
+    ? productSelectionIssues(
         stockState,
         lines
           .filter(
-            (line) => line.lotId && line.qty !== undefined && line.qty !== "",
+            (line) =>
+              line.productId && line.qty !== undefined && line.qty !== "",
           )
           .map((line) => ({
-            lotId: String(line.lotId),
+            productId: String(line.productId),
             qty: Number(line.qty),
           })),
         String(values.date || today()),
@@ -1135,7 +1175,7 @@ export function CommandEditor({
                     ...(needsStock && f.key === "qty"
                       ? {
                           error: stockIssues.find(
-                            (issue) => issue.lotId === line.lotId,
+                            (issue) => issue.productId === line.productId,
                           )?.message,
                         }
                       : {}),
@@ -1148,7 +1188,11 @@ export function CommandEditor({
                         ? s.lots.find((l) => l.id === v)
                         : undefined;
                     const product = s.products.find(
-                      (p) => p.id === lot?.productId,
+                      (p) =>
+                        p.id ===
+                        (needsStock && f.key === "productId"
+                          ? v
+                          : lot?.productId),
                     );
                     const outlet = s.outlets.find(
                       (o) => o.id === values.outletId,
@@ -1273,10 +1317,10 @@ export function CommandEditor({
   ];
   const stockFields: Field[] = [
     {
-      key: "lotId",
-      label: "Produk & lot",
+      key: "productId",
+      label: "Produk",
       type: "select",
-      options: lotOptions,
+      options: productOptions,
     },
     { key: "qty", label: "Jumlah unit jual", type: "number" },
     { key: "price", label: "Harga setoran per unit (Rp)", type: "number" },
@@ -1292,6 +1336,7 @@ export function CommandEditor({
     if (kind === "correctOpeningMaterial" || kind === "recoverOpeningMaterial")
       c.type = "openingMaterial";
     if (kind === "correctProductionStock") c.type = "openingStock";
+    if (kind === "recoverLegacyReturns") c.type = "openingStock";
     if (kind === "correctReceiptDeduction") {
       c.type = "recurringPay";
       c.confirmDate = false;
@@ -1356,7 +1401,10 @@ export function CommandEditor({
           ).available,
         }));
     }
-    if (needsStock) c.lines = asLines(lines, stockFields);
+    if (needsStock) {
+      c.lines = [];
+      c.productLines = asLines(lines, stockFields);
+    }
     if (kind === "deliveryCorrection") c.date = today();
     if (kind === "delivery" || kind === "directSale") {
       if (orderId) c.orderId = orderId;
@@ -1506,7 +1554,9 @@ export function CommandEditor({
                   ? "Riwayat stok awal dipulihkan. Jumlah dan nilai stok tetap sama."
                   : kind === "templateMaterials"
                     ? "Bahan terdaftar tanpa menambah stok. Tekan Selesai, lalu buka Pembelian dari template untuk mencatat belanja."
-                    : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
+                    : kind === "recoverLegacyReturns"
+                      ? "Retur lama sudah terbaca sebagai stok siap. Jumlah barang, penjualan, dan setoran tetap."
+                      : `Tersimpan. Referensi ${result.sourceId.slice(0, 8)}${result.duplicate ? " (pengiriman sebelumnya telah diterima)" : ""}.`,
       );
     } catch {
       setError(
@@ -1683,6 +1733,19 @@ export function CommandEditor({
                   </div>
                 );
               })()}
+            {kind === "recoverLegacyReturns" && (
+              <p className="alert alert-info">
+                {
+                  legacyReturnRecovery(
+                    s,
+                    String(initial.recoverReturnLotId),
+                    String(values.date || today()),
+                  ).qty
+                }{" "}
+                unit retur lama akan dipulihkan rinciannya. Tidak menambah
+                barang atau mengubah transaksi lama.
+              </p>
+            )}
             {kind === "purchase" &&
               typeof initial.templateTitle === "string" && (
                 <div className="alert alert-info">
@@ -1789,7 +1852,11 @@ export function CommandEditor({
                           order,
                           String(values.date || today()),
                         );
-                        setLines(prepared.length ? prepared : [{}]);
+                        setLines(
+                          prepared.length
+                            ? combineProductLines(s, prepared)
+                            : [{}],
+                        );
                       }
                     }}
                   >
@@ -2025,7 +2092,13 @@ export function CommandEditor({
                   </p>
                 </section>
               ) : (
-                lineEditor("Produk & lot", lines, setLines, stockFields)
+                <>
+                  {lineEditor("Produk dikirim", lines, setLines, stockFields)}
+                  <p className="inline-note">
+                    Stok retur dan produksi baru digabung per produk. Retur yang
+                    tersedia digunakan lebih dahulu; asal stok dicatat otomatis.
+                  </p>
+                </>
               ))}
             {kind === "reconcile" && delivery && (
               <section className="reconciliation-items">

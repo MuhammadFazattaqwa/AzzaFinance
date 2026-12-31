@@ -25,6 +25,29 @@ const date = z.iso.date("Tanggal tidak valid.");
 const factor = z.number().int().min(0).max(100).nullable();
 const base = { key: id, date, draftId: id.optional() };
 const deduction = z.object({ ruleId: id, chargeDate: date, amount: positive });
+const stockSelection = {
+  lines: z
+    .array(z.object({ lotId: id, qty: quantity.min(1), price: money }))
+    .max(200)
+    .default([]),
+  productLines: z
+    .array(
+      z.object({
+        productId: id,
+        qty: quantity.min(1),
+        price: money,
+        expectedReady: z
+          .number()
+          .int()
+          .min(0)
+          .max(Number.MAX_SAFE_INTEGER)
+          .optional(),
+      }),
+    )
+    .min(1)
+    .max(50)
+    .optional(),
+};
 const debtFields = {
   creditor: name,
   principal: money,
@@ -48,10 +71,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     expectedStamp: z.string().min(1).max(30000),
     reason: name,
     note,
-    lines: z
-      .array(z.object({ lotId: id, qty: quantity.min(1), price: money }))
-      .min(1)
-      .max(50),
+    ...stockSelection,
   }),
   z.object({
     ...base,
@@ -259,6 +279,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     expiresOn: date,
     reason: name,
     correctLotId: id.optional(),
+    recoverReturnLotId: id.optional(),
+    returnRecoveryStamp: z.string().max(50000).optional(),
     expectedQty: quantity.optional(),
     expectedReady: quantity.optional(),
     expectedDisposed: quantity.optional(),
@@ -332,10 +354,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     orderId: id.optional(),
     outletId: id,
     note,
-    lines: z
-      .array(z.object({ lotId: id, qty: quantity.min(1), price: money }))
-      .min(1)
-      .max(50),
+    ...stockSelection,
   }),
   z.object({
     ...base,
@@ -479,10 +498,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     accountId: id.optional(),
     customer: note,
     amountReceived: money,
-    lines: z
-      .array(z.object({ lotId: id, qty: quantity.min(1), price: money }))
-      .min(1)
-      .max(50),
+    ...stockSelection,
   }),
 ]);
 export type Command = z.infer<typeof commandSchema>;

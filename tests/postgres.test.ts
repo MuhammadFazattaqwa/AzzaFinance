@@ -22,6 +22,10 @@ import { orderProgress } from "@/features/orders/service";
 import { recurringAgenda } from "@/features/recurring/schedule";
 import { productStock } from "@/lib/domain/product-stock";
 import { deliveryEditInput } from "@/features/distribution/correction";
+import {
+  legacyReturnRecoveryInput,
+  assertReturnRecoveryOnly,
+} from "@/features/settlements/legacy-returns";
 let db: PGlite;
 const owner = randomUUID(),
   other = randomUUID(),
@@ -93,6 +97,9 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    readFileSync("supabase/migrations/202612310010_actual_belanja.sql", "utf8"),
+  );
   await db.query("insert into auth.users(id) values($1),($2),($3)", [
     owner,
     other,
@@ -117,6 +124,210 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("records actual BELANJA above budget while preserving the fixed-payment and cash-integrity guards", async () => {
+    const b = randomUUID(),
+      u = randomUUID();
+    await db.query("insert into auth.users(id) values($1)", [u]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Belanja aktual uji",
+    ]);
+    let s = emptyState(b);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    const commitState = async (next: State) =>
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(next),
+      ]);
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date: today(), key: randomUUID(), ...c }, a);
+      await commitState(r.state);
+      s = r.state;
+      return r.sourceId;
+    };
+    const account = await save({
+      type: "account",
+      name: "DANA SETORAN",
+      kind: "cash",
+      protected: false,
+      opening: 1000000,
+    });
+    await save({ type: "recurringImport" });
+    const rule = s.recurringRules.find(
+        (r) => r.code === "owner-20261229-belanja",
+      )!,
+      arisan = s.recurringRules.find(
+        (r) => r.code === "owner-20261229-arisan",
+      )!;
+    const command = {
+      type: "recurringPay",
+      key: randomUUID(),
+      date: today(),
+      chargeDate: today(),
+      ruleId: rule.id,
+      accountId: account,
+      amount: 66000,
+    };
+    const r = execute(s, command, a),
+      mismatch = structuredClone(r.state);
+    mismatch.ledger.at(-1)!.amount = -50000;
+    await expect(commitState(mismatch)).rejects.toThrow(
+      "recurring_cash_mismatch",
+    );
+    const fixed = execute(
+      s,
+      { ...command, key: randomUUID(), amount: 150000 },
+      a,
+    ).state;
+    fixed.recurringCharges[0].ruleId = arisan.id;
+    fixed.recurringCharges[0].name = arisan.name;
+    fixed.recurringCharges[0].amount = arisan.amount;
+    fixed.recurringPayments[0].ruleId = arisan.id;
+    await expect(commitState(fixed)).rejects.toThrow("recurring_overpayment");
+    await commitState(r.state);
+    s = r.state;
+    const paid = structuredClone(s.recurringPayments[0]);
+    await save({ ...command, key: randomUUID(), amount: 10000 });
+    const read = await db.query<{ state: State }>(
+        "select public.read_business($1,$2) as state",
+        [b, u],
+      ),
+      state = read.rows[0].state;
+    expect(state.actualBelanjaPayments).toBe(true);
+    expect(state.recurringCharges[0].amount).toBe(50000);
+    expect(state.recurringPayments[0]).toEqual(paid);
+    expect(state.recurringPayments.reduce((n, p) => n + p.amount, 0)).toBe(
+      76000,
+    );
+    expect(state.ledger.reduce((n, e) => n + e.amount, 0)).toBe(924000);
+    expect(
+      recurringAgenda(state, today(), today()).find(
+        (row) => row.rule.id === rule.id,
+      ),
+    ).toMatchObject({ paid: 76000, amount: 50000, remaining: 0 });
+    expect(execute(state, command, a).duplicate).toBe(true);
+  });
+  it("recovers legacy return metadata with unchanged physical stock and immutable financial records", async () => {
+    const b = randomUUID(),
+      u = randomUUID(),
+      op = randomUUID();
+    await db.query("insert into auth.users(id) values($1),($2)", [u, op]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Pemulihan retur uji",
+    ]);
+    await db.query("insert into public.memberships values($1,$2,'operator')", [
+      b,
+      op,
+    ]);
+    let s = emptyState(b);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(s, { date, key: randomUUID(), ...c }, a);
+      if (c.type === "reconcile") delete r.state.lots[0].returnedStock;
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        s.revision,
+        JSON.stringify(r.state),
+      ]);
+      s = r.state;
+      return r.sourceId;
+    };
+    const p = await save({
+        type: "product",
+        name: "Tahu Bakso",
+        unit: "Biji",
+        price: 2200,
+      }),
+      o = await save({ type: "outlet", name: "Lapak uji", prices: {} }),
+      lot = await save({
+        type: "openingStock",
+        productId: p,
+        qty: 20,
+        value: 20000,
+        estimated: false,
+        expiresOn: date,
+        reason: "Stok uji",
+      }),
+      delivery = await save({
+        type: "delivery",
+        outletId: o,
+        lines: [{ lotId: lot, qty: 20, price: 2200 }],
+      });
+    await save({
+      type: "reconcile",
+      deliveryId: delivery,
+      salesDate: date,
+      receiptDate: date,
+      receipt: 0,
+      lines: [
+        {
+          lineId: s.deliveries[0].lines[0].id,
+          sold: 16,
+          returned: 4,
+          damaged: 0,
+          remaining: 0,
+          saleable: true,
+        },
+      ],
+    });
+    const before = structuredClone(s),
+      command = {
+        type: "openingStock",
+        ...legacyReturnRecoveryInput(s, lot, today())!,
+        date: today(),
+        key: randomUUID(),
+      },
+      result = execute(s, command, a);
+    assertReturnRecoveryOnly(before, result.state, lot);
+    const unauthorized = structuredClone(result.state);
+    unauthorized.operations.at(-1)!.actorId = op;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        op,
+        s.revision,
+        JSON.stringify(unauthorized),
+      ]),
+    ).rejects.toThrow("owner_required");
+    await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+      b,
+      u,
+      s.revision,
+      JSON.stringify(result.state),
+    ]);
+    const read = await db.query<{ state: State }>(
+        "select public.read_business($1,$2) as state",
+        [b, u],
+      ),
+      saved = read.rows[0].state;
+    expect(productStock(saved, p, today()).available).toBe(4);
+    expect(saved.lots[0]).toMatchObject({
+      qty: 20,
+      ready: 4,
+      totalCost: 20000,
+      disposed: 16,
+    });
+    expect(saved.reconciliations).toEqual(before.reconciliations);
+    expect(saved.sales).toEqual(before.sales);
+    expect(saved.movements).toEqual(before.movements);
+    expect(saved.ledger).toEqual(before.ledger);
+    expect(saved.operations.at(-1)?.returnStockRecovery).toMatchObject({
+      lotId: lot,
+      returns: [{ qty: 4, date: today() }],
+    });
+    expect(execute(saved, command, a).duplicate).toBe(true);
+    const normalized = await db.query<{ qty: number; ready: number }>(
+      "select qty::integer,ready::integer from public.production_outputs where business_id=$1 and id=$2",
+      [b, lot],
+    );
+    expect(normalized.rows).toEqual([{ qty: 20, ready: 4 }]);
+  });
   it("atomically replaces unused delivery lines and retains audited stock movements for subsequent reconciliation", async () => {
     const b = randomUUID(),
       u = randomUUID();
@@ -436,7 +647,7 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       type: "directSale",
       customer: "Pembeli retur",
       amountReceived: 0,
-      lines: [{ lotId, qty: 4, price: 2200 }],
+      productLines: [{ productId, qty: 300, price: 2200 }],
     });
     expect(s.lots[0].returnedStock?.[0]).toMatchObject({
       qty: 0,
@@ -453,7 +664,7 @@ describe("PostgreSQL migrations, atomic RPC and RLS", () => {
       [b, s.lots.at(-1)!.id],
     );
     expect(Number(normalized.rows[0].qty)).toBe(296);
-    expect(Number(normalized.rows[0].ready)).toBe(296);
+    expect(Number(normalized.rows[0].ready)).toBe(0);
   });
   it("posts firm outlet orders as full sales and blocks incomplete handovers at the database boundary", async () => {
     const b = randomUUID(),

@@ -214,6 +214,10 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  returnStockRecovery?: {
+    lotId: string;
+    returns: { source: string; qty: number; date: string }[];
+  };
   deliveryCorrection?: {
     deliveryId: string;
     before: Delivery;
@@ -381,6 +385,7 @@ export type OffsetAllocation = Entity & {
   amount: number;
 };
 export type State = {
+  actualBelanjaPayments?: boolean;
   deliveryEditing?: boolean;
   orders: CustomerOrder[];
   holidays: BusinessHoliday[];
@@ -505,6 +510,7 @@ export function emptyState(businessId: string): State {
     ...data,
     businessId,
     deliveryEditing: true,
+    actualBelanjaPayments: true,
     businessName: "Azza Snack",
     revision: 0,
     directSales: true,

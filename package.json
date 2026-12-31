@@ -18,6 +18,7 @@
     "db:check": "tsx scripts/check-supabase.ts",
     "db:owner-setup": "tsx scripts/setup-owner-policy.ts",
     "db:catalog-setup": "tsx scripts/setup-owner-catalog.ts",
+    "db:recover-returns": "tsx scripts/repair-legacy-returns.ts",
     "db:sql": "node scripts/build-setup-sql.mjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" \"scripts/*.{ts,mjs}\" \"*.{ts,json,mjs}\""
   },

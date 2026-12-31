@@ -145,8 +145,8 @@ test("quantity-only production and daily purchases preserve independent stock an
   };
   await show(2, "delivery", { outletId: outlet });
   await page
-    .getByLabel("Produk & lot", { exact: true })
-    .selectOption(state.lots[0].id);
+    .getByLabel("Produk", { exact: true })
+    .selectOption(state.lots[0].productId);
   await page.getByLabel("Jumlah unit jual", { exact: true }).fill("10");
   await save();
   expect(state.lots[0].ready).toBe(10);
@@ -179,8 +179,8 @@ test("quantity-only production and daily purchases preserve independent stock an
   expect(state.batches).toEqual(originalBatch);
   await show(21, "delivery", { outletId: outlet });
   await page
-    .getByLabel("Produk & lot", { exact: true })
-    .selectOption(state.lots[0].id);
+    .getByLabel("Produk", { exact: true })
+    .selectOption(state.lots[0].productId);
   await page.getByLabel("Jumlah unit jual", { exact: true }).fill("12");
   await save();
   expect(state.lots[0].ready).toBe(0);

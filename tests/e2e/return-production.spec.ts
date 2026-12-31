@@ -6,6 +6,7 @@ import { execute } from "../../src/lib/domain/engine";
 import { emptyState, type Actor } from "../../src/lib/domain/types";
 import { today, addDays } from "../../src/lib/formatting";
 import { productStock } from "../../src/lib/domain/product-stock";
+import { legacyReturnRecoveryInput } from "../../src/features/settlements/legacy-returns";
 test.use({ screenshot: "off" });
 let script: string;
 test.beforeAll(async () => {
@@ -244,11 +245,26 @@ for (const width of [1280, 390])
     expect(productStock(f.state, f.b, today()).available).toBe(300);
     expect(productStock(f.state, f.c, today()).available).toBe(80);
     await f.show(3, "delivery", { outletId: f.outlet });
-    await page.getByLabel("Produk & lot", { exact: true }).selectOption(f.oldB);
-    await page.getByLabel("Jumlah unit jual", { exact: true }).fill("4");
+    await expect(
+      page
+        .getByLabel("Produk", { exact: true })
+        .locator("option")
+        .filter({ hasText: /^Tahu Bakso/ }),
+    ).toHaveCount(1);
+    await expect(
+      page
+        .getByLabel("Produk", { exact: true })
+        .locator("option")
+        .filter({ hasText: /^Tahu Bakso/ }),
+    ).toContainText("300 Biji siap");
+    await page.getByLabel("Produk", { exact: true }).selectOption(f.b);
+    await page.getByLabel("Jumlah unit jual", { exact: true }).fill("300");
     await save(page);
     expect(f.state.lots[0].returnedStock?.[0].qty).toBe(0);
-    expect(productStock(f.state, f.b, today()).available).toBe(296);
+    expect(productStock(f.state, f.b, today()).available).toBe(0);
+    expect(f.state.deliveries.at(-1)!.lines.map((l) => l.qty)).toEqual([
+      4, 296,
+    ]);
     expect(f.state.ledger).toHaveLength(0);
     expect(
       await page.evaluate(
@@ -283,4 +299,49 @@ test("a changed return balance rejects a stale production preview, then recomput
   await save(page);
   expect(f.state.lots.at(-1)?.qty).toBe(297);
   expect(productStock(f.state, f.b, today()).available).toBe(300);
+});
+
+test("an owner can recover the missing legacy return details without changing physical units", async ({
+  page,
+}) => {
+  const f = await mount(page),
+    yesterday = addDays(today(), -1);
+  f.post({
+    type: "reconcile",
+    date: yesterday,
+    deliveryId: f.state.deliveries[0].id,
+    salesDate: yesterday,
+    receiptDate: yesterday,
+    receipt: 0,
+    lines: [
+      {
+        lineId: f.state.deliveries[0].lines[0].id,
+        sold: 6,
+        returned: 4,
+        damaged: 0,
+        remaining: 0,
+        saleable: true,
+      },
+    ],
+  });
+  delete f.state.lots[0].returnedStock;
+  const before = structuredClone(f.state),
+    input = legacyReturnRecoveryInput(f.state, f.oldB, today())!;
+  await f.show(2, "recoverLegacyReturns", input);
+  await expect(
+    page.getByRole("heading", { name: "Pulihkan retur lama", exact: true }),
+  ).toBeVisible();
+  await save(page);
+  expect(f.state.lots[0]).toMatchObject({ qty: 10, ready: 4 });
+  expect(productStock(f.state, f.b, today()).available).toBe(4);
+  expect(f.state.movements).toEqual(before.movements);
+  expect(f.state.reconciliations).toEqual(before.reconciliations);
+  await f.show(3, "production");
+  await page.getByLabel("Produk hasil", { exact: true }).selectOption(f.b);
+  await page
+    .getByLabel("Target stok siap (unit jual)", { exact: true })
+    .fill("300");
+  await expect(
+    page.getByRole("region", { name: "Perhitungan produksi" }),
+  ).toContainText("296 produksi baru = 300 stok siap");
 });

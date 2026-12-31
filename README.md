@@ -7,7 +7,7 @@ Aplikasi operasional Azza Snack: produksi, distribusi, setoran/retur, kas, tabun
 Gunakan Node.js 24 atau lebih baru. Pada PowerShell gunakan `npm.cmd`.
 
 1. Isi [`.env.local`](.env.local) memakai [template](.env.example). File ini diabaikan Git. Aplikasi hanya menggunakan Supabase.
-2. Ikuti [panduan setup AzzaFinance](docs/SUPABASE_SETUP.md) untuk sembilan migrasi, akun pemilik dan konfigurasi autentikasi.
+2. Ikuti [panduan setup AzzaFinance](docs/SUPABASE_SETUP.md) untuk sepuluh migrasi, akun pemilik dan konfigurasi autentikasi.
 3. Jalankan:
 
 ```powershell
@@ -23,7 +23,7 @@ Buka http://127.0.0.1:3000. `db:bootstrap` membuat usaha kosong untuk UUID pemil
 
 ## Database
 
-[supabase/migrations](supabase/migrations) adalah sumber migrasi. Untuk **proyek yang masih kosong**, [supabase/setup.sql](supabase/setup.sql) menggabungkan kesembilan migrasi dalam satu transaksi untuk SQL Editor. Jangan jalankan bundle ini pada database yang sudah berisi tabel aplikasi. Perbarui bundle setelah perubahan migrasi dengan `npm.cmd run db:sql`.
+[supabase/migrations](supabase/migrations) adalah sumber migrasi. Untuk **proyek yang masih kosong**, [supabase/setup.sql](supabase/setup.sql) menggabungkan kesepuluh migrasi dalam satu transaksi untuk SQL Editor. Jangan jalankan bundle ini pada database yang sudah berisi tabel aplikasi. Perbarui bundle setelah perubahan migrasi dengan `npm.cmd run db:sql`.
 
 Key server menggunakan `SUPABASE_SECRET_KEY`; `SUPABASE_SERVICE_ROLE_KEY` didukung untuk proyek lama. Keduanya tidak boleh memakai awalan `NEXT_PUBLIC_`. Mutasi melewati autentikasi, keanggotaan usaha, validasi domain, pemeriksaan revisi, dan RPC atomik. Saldo kas, stok, harga historis dan transaksi terposting memiliki pengaman database. Tidak ada login pintasan, SQLite atau seed transaksi fiktif.
 
@@ -32,6 +32,10 @@ Menu Rencana Dana telah dihapus. Migrasi ketujuh mengarsipkan rencana lama dan m
 Migrasi kedelapan menambahkan pesanan tambahan dan hari libur. Untuk database yang sudah berisi data dan memakai migrasi 1–7, jalankan hanya [migrasi 8](supabase/migrations/202612300008_orders_holidays.sql) sekali; lihat [alur pembaruan](docs/SUPABASE_SETUP.md#2-terapkan-database). Tanpa migrasi ini, fitur baru tidak boleh memposting data dan akan menunjukkan kebutuhan pembaruan. Migrasi tidak membuat pesanan, libur atau transaksi contoh.
 
 ## Alur kerja
+
+Pengiriman, penjualan langsung, dan edit pengiriman memilih **Produk** dengan total stok siap gabungan. Server membagi jumlah ke sumber stok secara atomik: retur yang tersedia terlebih dahulu, lalu stok lain menurut batas layak. Catatan lot, biaya, retur yang terpakai, dan pergerakan tetap terpisah untuk penelusuran. Draf lama berisi lot digabung per produk dan harga tanpa mengubah jumlah atau harga kesepakatan.
+
+Khusus **BELANJA**, nominal harian adalah anggaran. Pembayaran aktual boleh melebihi anggaran (Rp66.000 terhadap anggaran Rp50.000), kas keluar dicatat penuh, status menjadi Terbayar, dan anggaran hari berikutnya tetap. Gunakan **Tambah belanja** untuk pengeluaran tambahan pada hari yang sudah terbayar. Cicilan, arisan, upah Emy, dan potongan Mama Titik tetap mengikuti batas semula. Database lama perlu [migrasi 10](supabase/migrations/202612310010_actual_belanja.sql) setelah migrasi 9; migrasi ini tidak mengubah transaksi lama.
 
 Pemilik dapat **Ubah pengiriman** untuk memperbaiki barang, jumlah, harga, atau catatan sebelum pengiriman direkonsiliasi. Stok isian lama dikembalikan lalu isian baru diambil secara atomik; tanggal dan lapak tetap. Riwayat menyimpan rincian sebelum/sesudah, alasan, dan pergerakan penyesuaian. Setelah ada rekonsiliasi, perubahan diblokir agar penjualan, retur, dan setoran tetap konsisten. Database lama perlu [migrasi 9](supabase/migrations/202612310009_delivery_corrections.sql) sekali untuk penyimpanan koreksi. Pengiriman retur lama tanpa rincian pemakaian yang memadai harus diperiksa sebelum koreksi.
 
@@ -54,6 +58,10 @@ Jumlah bahan yang ditampilkan berasal dari pembelian pada tanggal terpilih. Tang
 Produksi berdasarkan jumlah tetap mendukung penjualan, retur dan setoran. Stok produk jadi tetap dilacak untuk pengiriman. HPP per produk tidak dianggap Rp0: laporan menandainya tidak dirinci dan memakai omzet, belanja bahan serta arus kas aktual, tanpa menampilkan laba sebagai angka pasti. Belanja dan dampak kas/utang tersimpan atomik melalui Supabase yang sudah ada; tidak perlu migrasi tambahan untuk metadata JSON opsional ini.
 
 Retur baru memakai aturan `next_day`: semua jumlah retur dinyatakan layak dan otomatis dialokasikan untuk hari setelah tanggal penjualan (atau tanggal pencatatan jika laporan terlambat). Pengguna tidak perlu memilih tanggal retur; sistem membatasi ketersediaannya pada hari pemakaian tersebut, tanpa memperpanjang seluruh stok produksi lama. Catatan retur lama dengan tenggat manual tetap dipertahankan. Target produksi menghitung seluruh stok layak yang masih ada; retur baru berkurang saat benar-benar dikirim/dijual dan tidak dicatat sebagai produksi baru. Riwayat produksi menyimpan target, retur, stok lain dan jumlah baru. Draf produksi lama tetap memakai jumlah produksi aktual dengan keterangan pada formulir; draf retur yang dilanjutkan mengikuti aturan baru. Perubahan retur/target ini memakai metadata JSON dan RPC yang sudah ada, tanpa migrasi SQL tambahan.
+
+Retur dari versi lama dapat memiliki jumlah fisik tetapi belum memiliki rincian stok retur. Pemilik dapat memakai **Pulihkan retur lama** pada lot yang memenuhi syarat. Pemulihan memeriksa laporan asal, bukti pergerakan masuk, saldo fisik, hari pemakaian, dan penguncian periode; pemulihan diblokir jika stok pernah keluar lagi sehingga sisanya tidak dapat dipastikan. Hanya metadata retur yang ditambahkan, dengan riwayat audit dan tautan laporan asal; jumlah, biaya, pergerakan, penjualan, dan setoran tetap. Tidak perlu migrasi SQL tambahan atau mencatat produksi/retur ulang.
+
+Utilitas pemilik `npm.cmd run db:recover-returns -- --lot=UUID_LOT` menampilkan pratinjau untuk lot tertentu. Tambahkan `--apply` untuk menyimpan hasil setelah ditinjau. Utilitas memakai validasi domain dan RPC yang sama, memeriksa bahwa transaksi lain tetap, serta memverifikasi hasil simpan. UUID lot boleh diberikan beberapa kali dengan `--lot=...`; tidak ada pemulihan seluruh database secara otomatis.
 
 ## Pemeriksaan
 

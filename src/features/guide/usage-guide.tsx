@@ -219,8 +219,9 @@ export function UsageGuide({ role }: { role: Role }) {
                   lapak tujuan.
                 </li>
                 <li>
-                  Pilih <strong>Produk & lot</strong> lalu isi jumlah kirim.
-                  Tambahkan baris untuk jenis produk lain.
+                  Pilih <strong>Produk</strong> lalu isi jumlah kirim. Stok
+                  retur dan produksi baru digabung; sistem mengambil retur
+                  terlebih dahulu. Tambahkan baris untuk jenis produk lain.
                 </li>
                 <li>
                   Periksa harga setoran per unit yang terisi dari harga lapak

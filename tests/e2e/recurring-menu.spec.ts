@@ -192,11 +192,9 @@ test("payment changes from partial to a visible Terbayar status instead of a dis
   page,
 }) => {
   const f = await mount(page, true),
-    arisan = page
-      .locator(".commitment-row")
-      .filter({
-        has: page.getByRole("heading", { name: "ARISAN", exact: true }),
-      });
+    arisan = page.locator(".commitment-row").filter({
+      has: page.getByRole("heading", { name: "ARISAN", exact: true }),
+    });
   for (const amount of [40000, 70000]) {
     await arisan.getByRole("button", { name: "Bayar", exact: true }).click();
     const dialog = page.getByRole("dialog");
@@ -236,4 +234,45 @@ test("payment changes from partial to a visible Terbayar status instead of a dis
       )
       .reduce((n, p) => n + p.amount, 0),
   ).toBe(110000);
+});
+
+test("BELANJA can exceed its budget and record further spending with the correct paid status", async ({
+  page,
+}) => {
+  const f = await mount(page, true),
+    row = page
+      .locator(".commitment-row")
+      .filter({
+        has: page.getByRole("heading", { name: "BELANJA", exact: true }),
+      });
+  for (const [name, amount] of [
+    ["Bayar", 66000],
+    ["Tambah belanja", 10000],
+  ] as const) {
+    await row.getByRole("button", { name, exact: true }).click();
+    const d = page.getByRole("dialog");
+    await d.getByLabel("Nominal (Rp)", { exact: true }).fill(String(amount));
+    await d.getByRole("button", { name: "Cek ulang", exact: true }).click();
+    await expect(d).toContainText("anggaran Rp50.000");
+    await d.getByRole("button", { name: "Simpan", exact: true }).click();
+    await expect(
+      d.getByRole("heading", { name: "Pembayaran tersimpan", exact: true }),
+    ).toBeVisible();
+    await d
+      .locator(".payment-success")
+      .getByRole("button", { name: "Tutup", exact: true })
+      .click();
+    await expect(d).toHaveCount(0);
+    await expect(row.getByText("Terbayar", { exact: true })).toBeVisible();
+  }
+  await expect(row).toContainText("Rp76.000");
+  await expect(row).toContainText("lebih Rp26.000");
+  expect(
+    f.state.recurringCharges.find(
+      (c) =>
+        c.ruleId ===
+        f.state.recurringRules.find((r) => r.name === "BELANJA")!.id,
+    )?.amount,
+  ).toBe(50000);
+  expect(f.state.ledger.reduce((n, e) => n + e.amount, 0)).toBe(124000);
 });

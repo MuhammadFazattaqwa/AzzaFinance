@@ -32,6 +32,10 @@ try {
         throw new Error(
           "Koneksi siap, tetapi fitur ubah pengiriman memerlukan migrasi 9: 202612310009_delivery_corrections.sql.",
         );
+      if (result.data?.actualBelanjaPayments !== true)
+        throw new Error(
+          "Koneksi siap, tetapi BELANJA di atas anggaran memerlukan migrasi 10: 202612310010_actual_belanja.sql.",
+        );
     }
   }
   console.log(

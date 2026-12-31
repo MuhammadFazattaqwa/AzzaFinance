@@ -21,7 +21,9 @@ SUPABASE_OWNER_USER_ID=
 
 Pilih satu jalur.
 
-**Proyek baru yang belum memiliki tabel aplikasi:** buka SQL Editor Supabase, salin seluruh [supabase/setup.sql](../supabase/setup.sql), lalu Run. Bundle berisi sembilan migrasi dalam satu transaksi: foundation/RLS, bucket privat, bootstrap pemilik, tanggungan, jadwal, hubungan utang, penghapusan fitur rencana dana, pesanan/hari libur, dan koreksi pengiriman. Tidak ada seed transaksi.
+**Proyek baru yang belum memiliki tabel aplikasi:** buka SQL Editor Supabase, salin seluruh [supabase/setup.sql](../supabase/setup.sql), lalu Run. Bundle berisi sepuluh migrasi dalam satu transaksi: foundation/RLS, bucket privat, bootstrap pemilik, tanggungan, jadwal, hubungan utang, penghapusan fitur rencana dana, pesanan/hari libur, koreksi pengiriman, dan belanja aktual. Tidak ada seed transaksi.
+
+**Pembaruan BELANJA aktual (database sudah memakai migrasi 1–9):** salin seluruh [202612310010_actual_belanja.sql](../supabase/migrations/202612310010_actual_belanja.sql) ke query baru SQL Editor, lalu **Run sekali**. Migrasi mengizinkan pembayaran di atas anggaran hanya untuk BELANJA, mempertahankan batas pembayaran lain dan validasi kas, serta tidak mengubah transaksi atau anggaran lama. Jalankan `npm.cmd run db:check`, lalu deploy kode terbaru. Penggabungan pilihan stok per produk tidak memerlukan migrasi tambahan. Jangan jalankan `setup.sql` pada database lama.
 
 **Pembaruan untuk fitur Ubah pengiriman:** pada database yang sudah memakai migrasi 1–8, salin seluruh [202612310009_delivery_corrections.sql](../supabase/migrations/202612310009_delivery_corrections.sql) ke query baru SQL Editor, lalu **Run sekali**. Migrasi ini memperbarui RPC tanpa mengubah pengiriman, stok, pembayaran, atau saldo saat pemasangan. Data asli hanya berubah ketika pemilik menyimpan koreksi melalui aplikasi. Jalankan `npm.cmd run db:check`, lalu deploy kode terbaru. Jangan menjalankan `setup.sql` pada database lama. Jika masih memakai migrasi 1–7, terapkan migrasi 8 terlebih dahulu untuk pesanan/libur, lalu migrasi 9.
 
@@ -56,7 +58,7 @@ npm.cmd run db:owner-setup
 npm.cmd run db:catalog-setup
 ```
 
-`db:check` memeriksa koneksi/tabel dan, jika usaha sudah memiliki pemilik, kesiapan RPC ubah pengiriman tanpa mengubah data. `db:bootstrap` menautkan pemilik ke usaha kosong. `db:owner-setup` menyimpan 17 nominal tanggungan, jadwal terkonfirmasi dan 14 hubungan utang. `db:catalog-setup` menyimpan empat produk/harga, sembilan bahan/harga acuan, 21 lapak dan template produksi yang dikonfirmasi pemilik. Pengulangan perintah tidak menggandakan posting. Tidak ada pembayaran, saldo awal, stok atau pinjaman contoh yang dimasukkan. Saldo utang yang belum diberikan tetap **Belum diisi**.
+`db:check` memeriksa koneksi/tabel dan, jika usaha sudah memiliki pemilik, kesiapan RPC ubah pengiriman dan BELANJA aktual tanpa mengubah data. `db:bootstrap` menautkan pemilik ke usaha kosong. `db:owner-setup` menyimpan 17 nominal tanggungan, jadwal terkonfirmasi dan 14 hubungan utang. `db:catalog-setup` menyimpan empat produk/harga, sembilan bahan/harga acuan, 21 lapak dan template produksi yang dikonfirmasi pemilik. Pengulangan perintah tidak menggandakan posting. Tidak ada pembayaran, saldo awal, stok atau pinjaman contoh yang dimasukkan. Saldo utang yang belum diberikan tetap **Belum diisi**.
 
 ## 5. Jalankan aplikasi
 

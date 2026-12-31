@@ -62,6 +62,7 @@ import { recurringBudget } from "./recurring/schedule";
 import { receiptDeductionCorrectionInput } from "./settlements/outlet-deduction";
 import { z } from "zod";
 import { productStock, lotStock } from "@/lib/domain/product-stock";
+import { legacyReturnRecoveryInput } from "./settlements/legacy-returns";
 import {
   deliveryEditInput,
   deliveryEditability,
@@ -461,7 +462,9 @@ export function Workspace({
                     {lotStock(l, today()).available}
                     {l.ready !== lotStock(l, today()).available && (
                       <small className="cell-sub">
-                        Fisik {l.ready}; sebagian tidak layak pada tanggal ini
+                        Fisik {l.ready};{" "}
+                        {l.ready - lotStock(l, today()).available} belum
+                        tersedia untuk tanggal ini
                       </small>
                     )}
                   </span>,
@@ -483,17 +486,33 @@ export function Workspace({
                             s,
                             l.id,
                           );
-                          return initial ? (
-                            btn(
-                              "correctProductionStock",
-                              "Ubah jumlah",
-                              initial,
-                              "ghost",
-                            )
-                          ) : (
-                            <span className="subtle">
-                              {productionStockCorrection(s, l.id).reason}
-                            </span>
+                          const recovery = legacyReturnRecoveryInput(
+                            s,
+                            l.id,
+                            today(),
+                          );
+                          return (
+                            <div className="row-actions">
+                              {recovery &&
+                                btn(
+                                  "recoverLegacyReturns",
+                                  "Pulihkan retur lama",
+                                  recovery,
+                                  "ghost",
+                                )}
+                              {initial ? (
+                                btn(
+                                  "correctProductionStock",
+                                  "Ubah jumlah",
+                                  initial,
+                                  "ghost",
+                                )
+                              ) : (
+                                <span className="subtle">
+                                  {productionStockCorrection(s, l.id).reason}
+                                </span>
+                              )}
+                            </div>
                           );
                         })(),
                       ]
@@ -1337,6 +1356,7 @@ export function actionLabel(action: string) {
         material_use: "Pemakaian sejak pengecekan",
         delivery: "Pengiriman",
         deliveryCorrection: "Koreksi pengiriman",
+        recoverLegacyReturns: "Pemulihan rincian retur lama",
         reconcile: "Rekonsiliasi",
         receipt: "Setoran",
         allocate: "Alokasi setoran",
@@ -1892,7 +1912,7 @@ function RecordDetail({
           ? "Rincian produksi"
           : run
             ? "Hasil prioritas tersimpan"
-            : `Rincian ${op?.receiptDeductionCorrection ? "koreksi potongan setoran" : op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+            : `Rincian ${op?.returnStockRecovery ? "pemulihan retur lama" : op?.receiptDeductionCorrection ? "koreksi potongan setoran" : op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
   const openingCorrection =
     role === "owner" && op?.type === "openingMaterial" && !op.openingCorrection
       ? openingMaterialCorrection(s, id)
@@ -1942,7 +1962,8 @@ function RecordDetail({
                   ? "/production"
                   : purchase
                     ? "/materials"
-                    : op?.productionStockCorrection ||
+                    : op?.returnStockRecovery ||
+                        op?.productionStockCorrection ||
                         op?.type === "openingStock"
                       ? "/production"
                       : op?.type === "openingMaterial"
@@ -2026,6 +2047,27 @@ function RecordDetail({
                 ],
               }))}
             />
+          ))}
+        </section>
+      )}
+      {op?.returnStockRecovery && (
+        <section className="panel detail-panel">
+          <h2>Rincian retur lama yang dipulihkan</h2>
+          <p>
+            {ref(
+              s,
+              s.lots.find((l) => l.id === op.returnStockRecovery!.lotId)
+                ?.productId ?? "",
+            )}
+            . Jumlah barang, biaya, dan transaksi asal tetap.
+          </p>
+          {op.returnStockRecovery.returns.map((r) => (
+            <p key={r.source}>
+              {r.qty} unit untuk {dateLabel(r.date)} ·{" "}
+              <Link className="text-link" href={`/records/${r.source}`}>
+                Lihat laporan asal
+              </Link>
+            </p>
           ))}
         </section>
       )}

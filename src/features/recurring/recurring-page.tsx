@@ -15,6 +15,7 @@ import { HolidayButton } from "@/features/holidays/holiday-editor";
 import { HolidayList } from "@/features/holidays/holiday-list";
 import { recurringPaymentState } from "./payment-state";
 import { holidayOn } from "@/features/holidays/service";
+import { isActualBelanja, canAddBelanja } from "./actual-belanja";
 
 export function RecurringPage({
   state: s,
@@ -206,7 +207,12 @@ export function RecurringPage({
                           <div className="commitment-amount">
                             <strong>
                               {rupiah(
-                                due?.remaining ??
+                                (!due &&
+                                paymentState.label === "Terbayar" &&
+                                isActualBelanja(rule)
+                                  ? paymentState.row?.paid
+                                  : undefined) ??
+                                  due?.remaining ??
                                   paymentState.row?.amount ??
                                   rule.amount,
                               )}
@@ -216,6 +222,17 @@ export function RecurringPage({
                                 ? `Untuk ${dateLabel(due.date)}`
                                 : `Tinjauan ${dateLabel(date)}`}
                             </small>
+                            {isActualBelanja(rule) &&
+                              paymentState.row &&
+                              paymentState.row.paid > 0 && (
+                                <small>
+                                  Anggaran {rupiah(paymentState.row.amount)}
+                                  {paymentState.row.paid >
+                                  paymentState.row.amount
+                                    ? ` · lebih ${rupiah(paymentState.row.paid - paymentState.row.amount)}`
+                                    : ""}
+                                </small>
+                              )}
                             {paymentState.row &&
                               paymentState.row.paid > 0 &&
                               paymentState.row.remaining > 0 && (
@@ -254,6 +271,18 @@ export function RecurringPage({
                                 Terbayar · {dateLabel(date)}
                               </StatusBadge>
                             )}
+                            {!due &&
+                              paymentState.label === "Terbayar" &&
+                              canAddBelanja(s, rule, date) && (
+                                <PaymentButton
+                                  state={s}
+                                  ruleId={rule.id}
+                                  chargeDate={date}
+                                  amount={0}
+                                  label="Tambah belanja"
+                                  variant="secondary"
+                                />
+                              )}
                             {due &&
                               paymentState.label === "Terbayar sebagian" && (
                                 <StatusBadge tone="warning">

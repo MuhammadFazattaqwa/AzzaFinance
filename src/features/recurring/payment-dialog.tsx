@@ -6,7 +6,8 @@ import { Check, X, ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { State } from "@/lib/domain/types";
 import { today, rupiah, dateLabel } from "@/lib/formatting";
-import { recurringBudget } from "./schedule";
+import { recurringBudget, paidFor } from "./schedule";
+import { isActualBelanja, canAddBelanja } from "./actual-belanja";
 import { balance, debtBalance } from "@/lib/domain/finance";
 
 export function PaymentButton({
@@ -35,6 +36,7 @@ export function PaymentButton({
   );
   const hasDue =
     !linkedRule ||
+    canAddBelanja(s, linkedRule, chargeDate ?? today()) ||
     recurringBudget(s, today(), 1).agenda.some(
       (a) =>
         a.rule.id === linkedRule.id && a.date <= today() && a.remaining > 0,
@@ -134,6 +136,13 @@ function PaymentForm({
     [saved, setSaved] = useState(false);
   const [key] = useState(() => crypto.randomUUID());
   const name = rule?.name ?? debt?.creditor ?? "utang";
+  const budgetRule = rule && isActualBelanja(rule);
+  const budgetAmount = rule
+    ? (s.recurringCharges.find(
+        (c) => c.ruleId === rule.id && c.date === dueDate,
+      )?.amount ?? rule.amount)
+    : 0;
+  const totalAfter = rule ? paidFor(s, rule.id, dueDate) + paid : paid;
   const source = offset
     ? `Setoran ${s.outlets.find((o) => o.id === rule?.outletId)?.name ?? "toko"}`
     : (s.accounts.find((a) => a.id === accountId)?.name ?? "");
@@ -242,6 +251,17 @@ function PaymentForm({
                   <dt>Sumber dana</dt>
                   <dd>{source}</dd>
                 </div>
+                {budgetRule && (
+                  <div>
+                    <dt>Total belanja hari ini</dt>
+                    <dd>
+                      {rupiah(totalAfter)} · anggaran {rupiah(budgetAmount)}
+                      {totalAfter > budgetAmount
+                        ? ` · lebih ${rupiah(totalAfter - budgetAmount)}`
+                        : ""}
+                    </dd>
+                  </div>
+                )}
               </dl>
             ) : (
               <div className="form-grid">
@@ -277,6 +297,10 @@ function PaymentForm({
                   <span>Nominal (Rp)</span>
                   <input
                     autoFocus
+                    aria-label="Nominal (Rp)"
+                    aria-describedby={
+                      budgetRule ? "belanja-budget-help" : undefined
+                    }
                     type="number"
                     inputMode="numeric"
                     min="1"
@@ -285,6 +309,12 @@ function PaymentForm({
                     value={paid || ""}
                     onChange={(e) => setPaid(Number(e.target.value))}
                   />
+                  {budgetRule && (
+                    <small id="belanja-budget-help">
+                      Anggaran {rupiah(budgetAmount)}. Isi uang yang benar-benar
+                      dikeluarkan; nominal boleh lebih besar.
+                    </small>
+                  )}
                 </label>
                 <label className="form-field full">
                   <span>Tanggal bayar</span>

@@ -90,6 +90,56 @@ function fixture() {
   };
 }
 describe("Owner's fixed recurring commitments", () => {
+  it("allows actual BELANJA above its daily budget without changing tomorrow's budget or historical payments", () => {
+    const f = fixture(),
+      key = randomUUID(),
+      r = f.rule("belanja");
+    const command = {
+      type: "recurringPay",
+      key,
+      ruleId: r.id,
+      chargeDate: start,
+      date: start,
+      amount: 66000,
+      accountId: f.account,
+    };
+    f.post(command);
+    const first = structuredClone(f.state.recurringPayments[0]);
+    expect(balance(f.state, f.account)).toBe(934000);
+    expect(f.state.recurringCharges[0].amount).toBe(50000);
+    expect(f.state.recurringPayments[0].amount).toBe(66000);
+    expect(recurringPaymentState(f.state, r, start)).toMatchObject({
+      label: "Terbayar",
+      row: { paid: 66000, amount: 50000, remaining: 0 },
+    });
+    expect(
+      recurringAgenda(f.state, next, next).find((a) => a.rule.id === r.id),
+    ).toMatchObject({ amount: 50000, paid: 0, remaining: 50000 });
+    f.post(command);
+    expect(balance(f.state, f.account)).toBe(934000);
+    f.pay("belanja", 10000);
+    expect(balance(f.state, f.account)).toBe(924000);
+    expect(f.state.recurringPayments[0]).toEqual(first);
+    expect(f.state.recurringCharges).toHaveLength(1);
+    expect(recurringPaymentState(f.state, r, start).row?.paid).toBe(76000);
+    const reportResult = report(f.state, { from: start, to: start });
+    expect(reportResult.outgoing).toBe(76000);
+  });
+  it("keeps fixed obligations capped and requires the database update only for over-budget BELANJA", () => {
+    const f = fixture(),
+      before = structuredClone(f.state);
+    for (const [code, amount] of [
+      ["arisan", 110001],
+      ["motor", 41001],
+      ["mama-titik", 50001],
+    ] as const)
+      expect(() => f.pay(code, amount)).toThrow("melebihi sisa");
+    expect(f.state).toEqual(before);
+    delete f.state.actualBelanjaPayments;
+    expect(() => f.pay("belanja", 66000)).toThrow("migrasi 10");
+    f.pay("belanja", 50000);
+    expect(balance(f.state, f.account)).toBe(950000);
+  });
   it("labels full and partial payments by charge date without treating tomorrow as paid", () => {
     const f = fixture(),
       r = f.rule("arisan");

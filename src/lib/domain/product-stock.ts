@@ -37,8 +37,10 @@ export function takeReadyStock(lot: Lot, qty: number, date: string) {
     .map((r) => ({ expiresOn: r.expiresOn, returned: r }));
   const other = lotStock(lot, date).other;
   if (other > 0) candidates.push({ expiresOn: lot.expiresOn });
-  for (const part of candidates.toSorted((a, b) =>
-    a.expiresOn.localeCompare(b.expiresOn),
+  for (const part of candidates.toSorted(
+    (a, b) =>
+      Number(Boolean(b.returned)) - Number(Boolean(a.returned)) ||
+      a.expiresOn.localeCompare(b.expiresOn),
   )) {
     const used = Math.min(left, part.returned ? part.returned.qty : other);
     if (part.returned) {

@@ -142,10 +142,12 @@ for (const width of [1280, 390])
     ).toHaveAttribute("readonly", "");
     await expect(d.getByLabel("Lapak tujuan", { exact: true })).toBeDisabled();
     // The dispatched lot still appears even though the warehouse has zero ready units.
-    await expect(d.getByLabel("Produk & lot", { exact: true })).toHaveValue(
-      f.lot,
+    await expect(d.getByLabel("Produk", { exact: true })).toHaveValue(
+      f.state.lots[0].productId,
     );
-    await d.getByLabel("Produk & lot", { exact: true }).selectOption(f.lot2);
+    await d
+      .getByLabel("Produk", { exact: true })
+      .selectOption(f.state.lots[1].productId);
     await expect(d.getByLabel("Harga setoran per unit (Rp)")).toHaveValue(
       "4500",
     );
