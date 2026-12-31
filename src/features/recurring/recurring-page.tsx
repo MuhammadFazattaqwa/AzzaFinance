@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, CheckCircle2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Clock3 } from "lucide-react";
 import { ActionMenu } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
 import { PageHeader } from "@/components/data/page-header";
@@ -223,39 +223,51 @@ export function RecurringPage({
                                 </p>
                               )}
                           </div>
-                          <div className="commitment-amount">
-                            <strong>
-                              {rupiah(
-                                (!due &&
-                                paymentState.label === "Terbayar" &&
-                                isActualBelanja(rule)
-                                  ? paymentState.row?.paid
-                                  : undefined) ??
-                                  due?.remaining ??
-                                  paymentState.row?.amount ??
-                                  rule.amount,
+                          <div className="commitment-overview">
+                            <div className="commitment-amount">
+                              <strong>
+                                {rupiah(
+                                  (!due &&
+                                  paymentState.label === "Terbayar" &&
+                                  isActualBelanja(rule)
+                                    ? paymentState.row?.paid
+                                    : undefined) ??
+                                    due?.remaining ??
+                                    paymentState.row?.amount ??
+                                    rule.amount,
+                                )}
+                              </strong>
+                              <small>
+                                {due
+                                  ? `Untuk ${dateLabel(due.date)}`
+                                  : `Tinjauan ${dateLabel(date)}`}
+                              </small>
+                              {paymentState.row &&
+                                paymentState.row.paid > 0 &&
+                                paymentState.row.remaining > 0 && (
+                                  <small>
+                                    Sudah dibayar{" "}
+                                    {rupiah(paymentState.row.paid)}
+                                  </small>
+                                )}
+                            </div>
+                            <div className="commitment-state">
+                              {["Belum jatuh tempo", "Belum mulai"].includes(
+                                paymentState.label,
+                              ) ? (
+                                <span className="commitment-upcoming">
+                                  <Clock3 size={14} aria-hidden="true" />
+                                  {paymentState.label}
+                                </span>
+                              ) : (
+                                <StatusBadge tone={paymentState.tone}>
+                                  {paymentState.label}
+                                </StatusBadge>
                               )}
-                            </strong>
-                            <small>
-                              {due
-                                ? `Untuk ${dateLabel(due.date)}`
-                                : `Tinjauan ${dateLabel(date)}`}
-                            </small>
-                            {paymentState.row &&
-                              paymentState.row.paid > 0 &&
-                              paymentState.row.remaining > 0 && (
-                                <small>
-                                  Sudah dibayar {rupiah(paymentState.row.paid)}
-                                </small>
+                              {due && due.date !== date && (
+                                <small>{dateLabel(date)}</small>
                               )}
-                          </div>
-                          <div className="commitment-state">
-                            <StatusBadge tone={paymentState.tone}>
-                              {paymentState.label}
-                            </StatusBadge>
-                            {due && due.date !== date && (
-                              <small>{dateLabel(date)}</small>
-                            )}
+                            </div>
                           </div>
                           <div className="commitment-actions">
                             {attendanceUnknown ? (
