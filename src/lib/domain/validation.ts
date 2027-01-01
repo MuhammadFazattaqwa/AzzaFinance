@@ -493,6 +493,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("reverseCash"),
+    reclassifyTo: z.enum(["expense", "withdrawal"]).optional(),
+    expectedCategory: z.enum(["expense", "withdrawal"]).optional(),
     sourceId: id,
     reason: name,
   }),

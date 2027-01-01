@@ -10,6 +10,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import type { State, Role } from "@/lib/domain/types";
+import { cashCategory } from "@/lib/domain/cash-category";
 import {
   balance,
   reserved,
@@ -807,6 +808,7 @@ export function Workspace({
           <div className="section-actions">
             {btn("transfer", "Transfer internal")}
             {role === "owner" && btn("reverseCash", "Koreksi kas manual")}
+            {role === "owner" && btn("cashCategory", "Ubah kategori")}
           </div>
           <AccountSummary state={s} actualCash={actualCash} role={role} />
           <div className="report-toolbar">
@@ -1306,6 +1308,7 @@ export function actionLabel(action: string) {
         priority: "Perhitungan prioritas",
         period: "Periode",
         reverseCash: "Pembalikan kas",
+        cashCategory: "Koreksi kategori pengeluaran",
         directSale: "Penjualan langsung",
         recurringImport: "Ketetapan tanggungan pemilik",
         recurringOwnerSchedule: "Jadwal pembayaran pemilik",
@@ -1894,7 +1897,7 @@ function RecordDetail({
           ? "Rincian produksi"
           : run
             ? "Hasil prioritas tersimpan"
-            : `Rincian ${op?.returnStockRecovery ? "pemulihan retur lama" : op?.receiptDeductionCorrection ? "koreksi potongan setoran" : op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
+            : `Rincian ${op?.cashCategoryChange ? "koreksi kategori pengeluaran" : op?.returnStockRecovery ? "pemulihan retur lama" : op?.receiptDeductionCorrection ? "koreksi potongan setoran" : op?.productionStockCorrection ? "koreksi jumlah hasil produksi" : op?.openingCorrection ? "koreksi stok awal bahan" : op ? actionLabel(op.type).toLowerCase() : "catatan"}`);
   const openingCorrection =
     role === "owner" && op?.type === "openingMaterial" && !op.openingCorrection
       ? openingMaterialCorrection(s, id)
@@ -1997,6 +2000,24 @@ function RecordDetail({
       </PageHeader>
       {delivery && role === "owner" && !deliveryEditability(s, id).eligible && (
         <p className="inline-note">{deliveryEditability(s, id).reason}</p>
+      )}
+      {op?.cashCategoryChange && (
+        <section className="panel detail-panel">
+          <h2>Kategori pengeluaran dikoreksi</h2>
+          <p>
+            Transaksi tanggal {dateLabel(op.cashCategoryChange.date)}:{" "}
+            {categoryLabel(op.cashCategoryChange.fromCategory)} →{" "}
+            {categoryLabel(op.cashCategoryChange.toCategory)}.
+          </p>
+          <p>Saldo, nominal, dan tanggal uang keluar tetap sama.</p>
+          <p>{s.audit.find((a) => a.source === op.id)?.reason}</p>
+          <Link
+            className="text-link"
+            href={`/records/${op.cashCategoryChange.sourceId}`}
+          >
+            Lihat transaksi asal →
+          </Link>
+        </section>
       )}
       {op?.deliveryCorrection && (
         <section className="panel detail-panel">
@@ -2457,7 +2478,7 @@ function RecordDetail({
             cells: [
               dateLabel(x.date),
               s.accounts.find((a) => a.id === x.accountId)?.name,
-              categoryLabel(x.category),
+              categoryLabel(cashCategory(s, x)),
               money(x.amount),
             ],
           }))}

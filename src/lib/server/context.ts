@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Actor, State } from "../domain/types";
 import { today } from "../formatting";
+import { cashCategory } from "../domain/cash-category";
 import { stampRuleCommand } from "@/features/recurring/rule-input";
 import { execute, assert } from "../domain/engine";
 import { configured, supabaseAuth, adminClient } from "../supabase/server";
@@ -113,10 +114,11 @@ export function publicState(s: State, actor: Actor): State {
       (d) => d.createdBy === actor.id && d.role === actor.role,
     ),
     rules: { ...s.rules, productionReserve: 0 },
-    ledger: s.ledger.map((e) =>
-      ["debt_payment", "loan", "recurring_payment"].includes(e.category)
+    ledger: s.ledger.map((raw) => {
+      const e = { ...raw, category: cashCategory(s, raw) };
+      return ["debt_payment", "loan", "recurring_payment"].includes(e.category)
         ? { ...e, description: "Pergerakan dana pemilik (rincian dibatasi)" }
-        : e,
-    ),
+        : e;
+    }),
   };
 }

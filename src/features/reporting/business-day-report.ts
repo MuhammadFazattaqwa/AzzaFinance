@@ -3,6 +3,7 @@ import type { ReportFilter } from "./service";
 import { addDays } from "@/lib/formatting";
 import { cashFlow, remainingQty, sum, receiptFree } from "@/lib/domain/finance";
 import { z } from "zod";
+import { cashCategory } from "@/lib/domain/cash-category";
 
 const rangeSchema = z
   .object({ from: z.iso.date(), to: z.iso.date() })
@@ -42,13 +43,17 @@ export function businessDayReport(s: State, f: ReportFilter) {
     ),
   );
   const days = [];
+  const effectiveLedger = s.ledger.map((e) => ({
+    ...e,
+    category: cashCategory(s, e),
+  }));
   for (let date = f.from; date <= f.to; date = addDays(date, 1)) {
     const materialDate = addDays(date, -1);
     const daySales = sales.filter((x) => x.businessDate === date);
     const ids = new Set(daySales.map((x) => x.id));
     const dayDeliveries = s.deliveries.filter((d) => d.date === date);
     const dayPurchases = s.purchases.filter((p) => p.date === materialDate);
-    const ledger = s.ledger.filter(
+    const ledger = effectiveLedger.filter(
       (e) => e.date === date && !["opening", "transfer"].includes(e.category),
     );
     const recurring = s.recurringPayments.filter((p) => p.date === date);

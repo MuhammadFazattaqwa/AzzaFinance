@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useActionMenuFocus } from "@/components/ui/action-menu";
 import type { State } from "@/lib/domain/types";
+import { cashCategory } from "@/lib/domain/cash-category";
 import { today, rupiah, number, dateLabel } from "@/lib/formatting";
 import { nextDayReturnDate } from "@/features/settlements/return-policy";
 import {
@@ -708,6 +709,42 @@ export function formConfig(
           { value: "unlock", label: "Buka ulang periode" },
         ]),
         t("reason", "Alasan / catatan verifikasi"),
+      ],
+    },
+    cashCategory: {
+      title: "Ubah kategori pengeluaran",
+      hint: "Mengoreksi kategori pada tanggal transaksi asal tanpa membuat uang keluar atau masuk lagi. Riwayat koreksi tetap tersimpan.",
+      fields: [
+        date,
+        sel(
+          "sourceId",
+          "Pengeluaran yang dikoreksi",
+          s.operations
+            .filter(
+              (o) =>
+                o.type === "cash" &&
+                !o.reversedBy &&
+                s.ledger.filter((e) => e.source === o.id).length === 1 &&
+                s.ledger.some(
+                  (e) =>
+                    e.source === o.id &&
+                    e.amount < 0 &&
+                    ["expense", "withdrawal"].includes(cashCategory(s, e)),
+                ),
+            )
+            .map((o) => {
+              const e = s.ledger.find((e) => e.source === o.id)!;
+              return {
+                value: o.id,
+                label: `${dateLabel(e.date)} · ${e.description} · ${rupiah(-e.amount)}`,
+              };
+            }),
+        ),
+        sel("reclassifyTo", "Kategori yang benar", [
+          { value: "expense", label: "Biaya operasional" },
+          { value: "withdrawal", label: "Penarikan pemilik" },
+        ]),
+        t("reason", "Alasan koreksi", "Perbaikan kategori pengeluaran"),
       ],
     },
     reverseCash: {
@@ -1426,6 +1463,11 @@ export function CommandEditor({
       c.type = "openingMaterial";
     if (kind === "correctProductionStock") c.type = "openingStock";
     if (kind === "recoverLegacyReturns") c.type = "openingStock";
+    if (kind === "cashCategory") {
+      c.type = "reverseCash";
+      const entry = s.ledger.find((e) => e.source === c.sourceId);
+      c.expectedCategory = entry ? cashCategory(s, entry) : undefined;
+    }
     if (kind === "accountEdit") {
       c.type = "account";
       c.opening = 0;

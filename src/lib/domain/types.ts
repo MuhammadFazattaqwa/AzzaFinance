@@ -218,6 +218,13 @@ export type Audit = Entity & {
   reason: string;
 };
 export type Operation = Entity & {
+  cashCategoryChange?: {
+    sourceId: string;
+    ledgerId: string;
+    date: string;
+    fromCategory: string;
+    toCategory: "expense" | "withdrawal";
+  };
   accountChange?: { accountId: string; before: Account; after: Account };
   pocketChange?: { pocketId: string; before: Pocket; after: Pocket };
   returnStockRecovery?: {

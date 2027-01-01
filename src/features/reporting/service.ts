@@ -1,6 +1,7 @@
 import type { State, Role } from "@/lib/domain/types";
 import { sum, remainingQty, saleDue, cashFlow } from "@/lib/domain/finance";
 import { addDays } from "@/lib/formatting";
+import { cashCategory } from "@/lib/domain/cash-category";
 export type ReportFilter = {
   from: string;
   to: string;
@@ -57,9 +58,11 @@ export function report(s: State, f: ReportFilter) {
       (!f.outletId || x.outletId === f.outletId) &&
       (!f.productId || x.productId === f.productId),
   );
-  const ledger = s.ledger.filter(
-    (x) => inRange(x.date) && (!f.accountId || x.accountId === f.accountId),
-  );
+  const ledger = s.ledger
+    .filter(
+      (x) => inRange(x.date) && (!f.accountId || x.accountId === f.accountId),
+    )
+    .map((e) => ({ ...e, category: cashCategory(s, e) }));
   const losses = s.losses.filter(
     (x) =>
       inRange(x.date) &&

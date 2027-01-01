@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { commandSchema, type Command } from "./validation";
-import type { State, Actor, Lot } from "./types";
+import type { State, Actor, Lot, Operation } from "./types";
 import {
   balance,
   reserved,
@@ -49,6 +49,7 @@ import {
 } from "@/features/orders/service";
 import { postHoliday, cancelHoliday } from "@/features/holidays/posting";
 import { skippedOnHoliday } from "@/features/holidays/service";
+import { cashCategory } from "./cash-category";
 import { accountArchiveReason, accountName } from "@/features/savings/service";
 import { nextDayReturnDate } from "@/features/settlements/return-policy";
 import { legacyReturnRecovery } from "@/features/settlements/legacy-returns";
@@ -265,6 +266,7 @@ export function execute(
   const s = structuredClone(previous),
     source = uid(),
     timestamp = new Date().toISOString();
+  let cashCategoryChange: Operation["cashCategoryChange"];
   if (["order", "orderCancel", "holiday", "holidayCancel"].includes(c.type))
     assert(
       Array.isArray(s.orders) && Array.isArray(s.holidays),
@@ -1831,6 +1833,39 @@ export function execute(
         !s.plans.some((p) => p.realizationId === op.id),
         "Transaksi terkait realisasi rencana memerlukan penyesuaian terpisah.",
       );
+      if (c.reclassifyTo) {
+        const entries = s.ledger.filter((e) => e.source === op.id),
+          entry = entries[0];
+        assert(
+          op.type === "cash" &&
+            entries.length === 1 &&
+            entry.amount < 0 &&
+            !entry.reversalOf,
+          "Kategori hanya dapat diubah untuk satu pengeluaran kas manual.",
+        );
+        checkDate(s, entry.date);
+        const category = cashCategory(s, entry);
+        assert(
+          ["expense", "withdrawal"].includes(category),
+          "Kategori transaksi ini tidak dapat diubah menjadi biaya operasional atau penarikan pemilik.",
+        );
+        assert(
+          c.expectedCategory === category,
+          "Kategori transaksi berubah. Muat ulang sebelum mengoreksi.",
+        );
+        assert(
+          category !== c.reclassifyTo,
+          "Kategori baru masih sama dengan kategori saat ini.",
+        );
+        cashCategoryChange = {
+          sourceId: op.id,
+          ledgerId: entry.id,
+          date: entry.date,
+          fromCategory: category,
+          toCategory: c.reclassifyTo,
+        };
+        break;
+      }
       for (const e of s.ledger.filter((x) => x.source === op.id)) {
         ledger(
           s,
@@ -1977,6 +2012,7 @@ export function execute(
     date: c.date,
     timestamp,
     actorId: actor.id,
+    ...(cashCategoryChange ? { cashCategoryChange } : {}),
     ...((c.type === "account" && c.id) || c.type === "accountPolicy"
       ? {
           accountChange: {
@@ -2088,8 +2124,9 @@ export function execute(
     timestamp,
     actorId: actor.id,
     role: actor.role,
-    action:
-      c.type === "openingStock" && c.recoverReturnLotId
+    action: cashCategoryChange
+      ? "cashCategory"
+      : c.type === "openingStock" && c.recoverReturnLotId
         ? "recoverLegacyReturns"
         : c.type === "openingStock" && c.correctLotId
           ? "correctProductionStock"

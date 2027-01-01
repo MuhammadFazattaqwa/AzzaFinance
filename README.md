@@ -33,6 +33,8 @@ Migrasi kedelapan menambahkan pesanan tambahan dan hari libur. Untuk database ya
 
 ## Alur kerja
 
+Pemilik dapat membuka **Transaksi → Ubah kategori** untuk mengoreksi pengeluaran kas manual antara Penarikan pemilik dan Biaya operasional. Koreksi menyimpan riwayat sebelum/sesudah dengan alasan, tanpa membuat kas masuk/keluar baru atau mengubah ledger lama. Laporan memakai kategori efektif pada tanggal transaksi asal. Transaksi yang sudah dibalik, terkait realisasi rencana, atau berada dalam periode terkunci tidak dapat dikoreksi melalui alur ini. Penyimpanan memakai metadata operasi yang sudah ada, tanpa migrasi SQL tambahan.
+
 Dashboard pemilik dan **Laporan → Harian** memakai hari pengiriman: omzet berasal dari barang yang terkonfirmasi terjual, setoran ditelusuri melalui alokasi tagihan ke pengiriman asal, dan **laba harian = omzet − seluruh belanja bahan hari sebelumnya − biaya operasional tercatat pada hari kiriman**. Setoran kiriman tanggal 5 yang diterima tanggal 10 tetap menambah setoran terkait tanggal 5; kas tetap masuk tanggal 10. Pembayaran yang membayar beberapa hari kiriman dibagi sesuai alokasinya, tanpa menggandakan omzet. Rincian setoran dan CSV menampilkan kedua tanggal.
 
 Pilih **Pengeluaran harian** untuk melihat belanja yang dicatat, uang keluar bahan, pembayaran utang, serta kas masuk/keluar pada tanggal sebenarnya. Pembelian kredit menjadi biaya bahan untuk kiriman besok, sedangkan pelunasannya masuk kas keluar pada tanggal pembayaran dan tidak menjadi biaya bahan kedua. Cicilan dan potongan Mama Titik tidak mengurangi laba lagi; upah Emy yang tercatat sebagai biaya operasi dihitung sekali. Pembayaran tanggungan lain yang belum dinyatakan sebagai biaya operasi membuat laba tetap sementara.

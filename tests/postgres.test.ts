@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { emptyState, type Actor, type State } from "@/lib/domain/types";
 import { execute } from "@/lib/domain/engine";
+import { businessDayReport } from "@/features/reporting/business-day-report";
 import { today, addDays } from "@/lib/formatting";
 import {
   ownerCatalogTargets,
@@ -124,6 +125,83 @@ afterAll(async () => {
   await db?.close();
 });
 describe("PostgreSQL migrations, atomic RPC and RLS", () => {
+  it("persists cash category corrections atomically without updating immutable ledger records", async () => {
+    const b = randomUUID(),
+      u = randomUUID(),
+      op = randomUUID();
+    await db.query("insert into auth.users(id) values($1),($2)", [u, op]);
+    await db.query("select public.bootstrap_business($1,$2,$3)", [
+      b,
+      u,
+      "Koreksi kategori uji",
+    ]);
+    await db.query("insert into public.memberships values($1,$2,'operator')", [
+      b,
+      op,
+    ]);
+    let current = emptyState(b);
+    const a: Actor = { id: u, businessId: b, role: "owner" };
+    const save = async (c: Record<string, unknown>) => {
+      const r = execute(current, { date, key: randomUUID(), ...c }, a);
+      await db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        u,
+        current.revision,
+        JSON.stringify(r.state),
+      ]);
+      current = (
+        await db.query<{ state: State }>(
+          "select public.read_business($1,$2) as state",
+          [b, u],
+        )
+      ).rows[0].state;
+      expect(current).toEqual(r.state);
+      return r.sourceId;
+    };
+    const account = await save({
+      type: "account",
+      name: "DANA SETORAN",
+      kind: "cash",
+      protected: false,
+      opening: 100000,
+    });
+    const source = await save({
+      type: "cash",
+      accountId: account,
+      category: "withdrawal",
+      amount: 10000,
+      description: "Bayar Tahlilan",
+    });
+    const ledger = structuredClone(current.ledger);
+    const command = {
+      type: "reverseCash",
+      date: today(),
+      key: randomUUID(),
+      sourceId: source,
+      reclassifyTo: "expense",
+      expectedCategory: "withdrawal",
+      reason: "Koreksi kategori sesuai pemilik",
+    };
+    const forged = execute(current, command, a).state;
+    forged.operations.at(-1)!.actorId = op;
+    await expect(
+      db.query("select public.commit_business($1,$2,$3,$4::jsonb)", [
+        b,
+        op,
+        current.revision,
+        JSON.stringify(forged),
+      ]),
+    ).rejects.toThrow("owner_required");
+    await save(command);
+    expect(current.ledger).toEqual(ledger);
+    expect(
+      businessDayReport(current, { from: date, to: date }).days[0]
+        .operatingCost,
+    ).toBe(10000);
+    expect(current.operations.at(-1)?.cashCategoryChange?.toCategory).toBe(
+      "expense",
+    );
+  });
   it("persists account edits and reversible removal without changing cash history or allowing operator access", async () => {
     const b = randomUUID(),
       u = randomUUID(),

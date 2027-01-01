@@ -316,3 +316,48 @@ test("operator tidak dapat membuka rincian atau mengelola tabungan", async ({
     page.getByRole("button", { name: "Tambah tabungan", exact: true }),
   ).toHaveCount(0);
 });
+
+test("kategori pengeluaran bisa dikoreksi tanpa mencatat uang keluar kedua", async ({
+  page,
+}) => {
+  const f = await mount(page);
+  await page.evaluate((d) => {
+    history.replaceState(null, "", `/finance/transactions?from=${d}&to=${d}`);
+    (window as unknown as { drawSavings: () => void }).drawSavings();
+  }, today());
+  await page
+    .getByRole("button", { name: "Catat transaksi", exact: true })
+    .click();
+  await page
+    .getByLabel("Jenis transaksi", { exact: true })
+    .selectOption("withdrawal");
+  await page.getByLabel("Akun", { exact: true }).selectOption(f.accountId);
+  await page.getByLabel("Nominal (Rp)", { exact: true }).fill("10000");
+  await page.getByLabel("Keterangan", { exact: true }).fill("Bayar Tahlilan");
+  await save(page);
+  const ledger = structuredClone(f.state.ledger),
+    source = f.state.ledger.at(-1)!.source;
+  await page
+    .getByRole("button", { name: "Ubah kategori", exact: true })
+    .click();
+  await page
+    .getByLabel("Pengeluaran yang dikoreksi", { exact: true })
+    .selectOption(source);
+  await page
+    .getByLabel("Kategori yang benar", { exact: true })
+    .selectOption("expense");
+  await page
+    .getByLabel("Alasan koreksi", { exact: true })
+    .fill("Iuran tahlilan diakui sebagai biaya usaha");
+  await save(page);
+  expect(f.state.ledger).toEqual(ledger);
+  expect(balance(f.state, f.accountId)).toBe(210000);
+  await expect(rows(page).filter({ hasText: "Bayar Tahlilan" })).toContainText(
+    "Beban operasional",
+  );
+  expect(f.state.operations.at(-1)?.cashCategoryChange).toMatchObject({
+    sourceId: source,
+    fromCategory: "withdrawal",
+    toCategory: "expense",
+  });
+});
